@@ -27,6 +27,7 @@ def database(monkeypatch):
         "otp_max_requests": 5, "otp_lock_minutes": 15, "welcome_bonus": 0,
     })
     monkeypatch.setattr(otp, "MSG91_AUTH_KEY", "")
+    monkeypatch.setattr(otp, "MSG91_OTP_TEMPLATE_ID", "synthetic-otp-template")
     return database
 
 
@@ -96,8 +97,30 @@ async def test_production_without_provider_key_fails_without_disclosing_or_accep
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("template_id", ["", "REPLACE_WITH_MSG91_OTP_TEMPLATE_ID", "CHANGE_ME", "EXAMPLE_TEMPLATE"])
+async def test_missing_or_placeholder_template_does_not_consume_resend_window(database, monkeypatch, template_id):
+    monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.setattr(otp, "MSG91_OTP_TEMPLATE_ID", template_id)
+    await database.app_settings.insert_one({"_id": "runtime", "otp_api_key": "synthetic-provider-key"})
+    previous = {"phone": "9000000010", "request_count": 2, "last_sent_at": "2020-01-01T00:00:00+00:00"}
+    await database.otp_rate_limits.insert_one(previous)
+    before = await database.otp_rate_limits.find_one({"phone": "9000000010"})
+    forbid_network(monkeypatch)
+
+    with pytest.raises(RuntimeError, match="MSG91_OTP_TEMPLATE_ID"):
+        await otp.send_otp("9000000010")
+    with pytest.raises(RuntimeError, match="MSG91_OTP_TEMPLATE_ID"):
+        await otp.send_otp("9000000011")
+
+    assert await database.otp_rate_limits.find_one({"phone": "9000000010"}) == before
+    assert await database.otp_rate_limits.count_documents({}) == 1
+    assert await database.development_otps.count_documents({}) == 0
+
+
+@pytest.mark.asyncio
 async def test_explicit_local_development_mode_returns_single_use_demo_code(database, monkeypatch):
     monkeypatch.setenv("APP_ENV", "development")
+    monkeypatch.setattr(otp, "MSG91_OTP_TEMPLATE_ID", "")
     await database.app_settings.insert_one({"_id": "runtime", "otp_mode": "development"})
     forbid_network(monkeypatch)
     sent = await otp.send_otp("9000000003")
@@ -139,11 +162,11 @@ async def test_production_ignores_injected_demo_config_and_uses_live_provider_bo
             pass
 
         async def post(self, url, **kwargs):
-            calls.append(("send", url))
+            calls.append(("send", url, kwargs))
             return ProviderResponse()
 
         async def get(self, url, **kwargs):
-            calls.append(("verify", url))
+            calls.append(("verify", url, kwargs))
             return ProviderResponse()
 
     monkeypatch.setattr(otp, "get_runtime_settings", stale_settings)
@@ -152,9 +175,44 @@ async def test_production_ignores_injected_demo_config_and_uses_live_provider_bo
     assert sent["mode"] == "production"
     assert "development_otp" not in sent
     assert await otp.verify_otp("9000000004", "9876") is True
-    assert [kind for kind, _ in calls] == ["send", "verify"]
-    assert all(url.startswith("https://control.msg91.com/") for _, url in calls)
+    assert [kind for kind, _, _ in calls] == ["send", "verify"]
+    assert all(url.startswith("https://control.msg91.com/") for _, url, _ in calls)
+    send_request = calls[0][2]
+    assert send_request["params"]["template_id"] == "synthetic-otp-template"
+    assert send_request["params"]["mobile"] == "919000000004"
+    assert "authkey" not in send_request["params"]
+    assert send_request["headers"] == {"authkey": "synthetic-provider-key"}
     assert await database.development_otps.count_documents({}) == 0
+
+
+@pytest.mark.asyncio
+async def test_verification_with_existing_provider_otp_does_not_require_send_template(database, monkeypatch):
+    monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.setattr(otp, "MSG91_OTP_TEMPLATE_ID", "")
+    await database.app_settings.insert_one({"_id": "runtime", "otp_api_key": "synthetic-provider-key"})
+    calls = []
+
+    class ProviderClient:
+        def __init__(self, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            pass
+
+        async def get(self, url, **kwargs):
+            calls.append((url, kwargs))
+            return ProviderResponse()
+
+    monkeypatch.setattr(otp.httpx, "AsyncClient", ProviderClient)
+    assert await otp.verify_otp("9000000012", "1234") is True
+    assert calls == [("https://control.msg91.com/api/v5/otp/verify", {
+        "params": {"otp": "1234", "mobile": "919000000012"},
+        "headers": {"authkey": "synthetic-provider-key"},
+    })]
+    assert await database.otp_rate_limits.count_documents({}) == 0
 
 
 @pytest.mark.asyncio

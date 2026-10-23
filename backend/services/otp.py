@@ -17,6 +17,7 @@ from core.db import db
 from services.app_settings import get_runtime_settings, normalize_otp_mode, production_environment
 
 MSG91_AUTH_KEY = os.environ.get("MSG91_AUTH_KEY", "").strip()
+MSG91_OTP_TEMPLATE_ID = os.environ.get("MSG91_OTP_TEMPLATE_ID", "").strip()
 OTP_EXPIRY_MINUTES = int(os.environ.get("OTP_EXPIRY_MINUTES", "5") or 5)
 
 
@@ -43,6 +44,12 @@ def _ensure_live_config(api_key: str) -> None:
         raise RuntimeError("Production OTP is not configured. Add the API key in Super Admin settings.")
 
 
+def _ensure_live_send_config(api_key: str, template_id: str) -> None:
+    _ensure_live_config(api_key)
+    if not template_id or template_id.upper().startswith(("REPLACE", "CHANGE_ME", "EXAMPLE")):
+        raise RuntimeError("Production OTP template is not configured. Set MSG91_OTP_TEMPLATE_ID on the server.")
+
+
 def _otp_hash(phone10: str, otp: str) -> str:
     return hashlib.sha256(f"{phone10}:{otp}".encode()).hexdigest()
 
@@ -52,7 +59,9 @@ async def send_otp(phone10: str) -> dict:
     mode = _effective_mode(cfg)
     api_key = str(cfg.get("otp_api_key") or MSG91_AUTH_KEY).strip()
     if mode == "production":
-        _ensure_live_config(api_key)
+        # Reject incomplete delivery configuration before consuming a resend
+        # window or updating rate-limit state. Verification only needs the key.
+        _ensure_live_send_config(api_key, MSG91_OTP_TEMPLATE_ID)
     resend_seconds = max(10, min(3600, int(cfg.get("otp_resend_seconds", 60))))
     max_requests = max(1, min(20, int(cfg.get("otp_max_requests", 5))))
     lock_minutes = max(1, min(1440, int(cfg.get("otp_lock_minutes", 15))))
@@ -102,12 +111,12 @@ async def send_otp(phone10: str) -> dict:
     url = "https://control.msg91.com/api/v5/otp"
     params = {
         "mobile": _mobile(phone10),
-        "authkey": api_key,
+        "template_id": MSG91_OTP_TEMPLATE_ID,
         "otp_length": 4,
         "otp_expiry": int(cfg.get("otp_expiry_minutes", OTP_EXPIRY_MINUTES)),
     }
     async with httpx.AsyncClient(timeout=15) as client:
-        resp = await client.post(url, params=params)
+        resp = await client.post(url, params=params, headers={"authkey": api_key})
     try:
         data = resp.json()
     except Exception:

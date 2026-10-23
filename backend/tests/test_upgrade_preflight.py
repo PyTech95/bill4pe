@@ -14,7 +14,8 @@ from scripts.check_upgrade import environment_problems, inspect_database
 def valid_env():
     return {"MONGO_URL": "mongodb://127.0.0.1:27017", "DB_NAME": "existing_database",
             "JWT_SECRET": "existing-unique-long-signing-key-for-test", "APP_ENV": "production",
-            "OTP_MODE": "production", "MSG91_AUTH_KEY": "test-only-provider-key"}
+            "OTP_MODE": "production", "MSG91_AUTH_KEY": "test-only-provider-key",
+            "MSG91_OTP_TEMPLATE_ID": "test-only-otp-template"}
 
 
 def test_existing_env_survives_inspection_and_legacy_support_defaults_on():
@@ -55,6 +56,24 @@ async def test_production_demo_mode_blocks_upgrade_without_turning_demo_back_on(
     findings = await inspect_database(database, valid_env())
     assert any(status == "FAIL" and "OTP" in message for status, message in findings)
     assert (await database.app_settings.find_one({"_id": "runtime"}))["otp_mode"] == "development"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("template_id", [None, "", "REPLACE_WITH_MSG91_OTP_TEMPLATE_ID", "CHANGE_ME", "EXAMPLE_TEMPLATE"])
+async def test_preflight_requires_real_send_template_without_mutating_existing_settings(template_id):
+    database = AsyncMongoMockClient().upgrade_preflight
+    await database.users.insert_one({"id": "operator", "is_super_admin": True})
+    await database.app_settings.insert_one({"_id": "runtime", "otp_mode": "production"})
+    before = await database.app_settings.find_one({"_id": "runtime"})
+    env = valid_env()
+    if template_id is None:
+        env.pop("MSG91_OTP_TEMPLATE_ID")
+    else:
+        env["MSG91_OTP_TEMPLATE_ID"] = template_id
+    findings = await inspect_database(database, env)
+    assert any(status == "FAIL" and "MSG91_OTP_TEMPLATE_ID" in message for status, message in findings)
+    assert await database.app_settings.find_one({"_id": "runtime"}) == before
+    assert set(await database.list_collection_names()) == {"users", "app_settings"}
 
 
 @pytest.mark.asyncio

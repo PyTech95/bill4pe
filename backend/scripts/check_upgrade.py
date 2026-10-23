@@ -43,6 +43,9 @@ async def inspect_database(database, env):
         key = str(runtime.get("otp_api_key") or env.get("MSG91_AUTH_KEY", "")).strip()
         if not key or key.upper().startswith(("REPLACE", "CHANGE_ME", "EXAMPLE")):
             findings.append(("FAIL", "Real MSG91 credentials are missing. Verify live SMS before switching services."))
+        template_id = str(env.get("MSG91_OTP_TEMPLATE_ID", "")).strip()
+        if not template_id or template_id.upper().startswith(("REPLACE", "CHANGE_ME", "EXAMPLE")):
+            findings.append(("FAIL", "MSG91 OTP template is missing. Set MSG91_OTP_TEMPLATE_ID and verify live SMS before switching services."))
     admin = await database.users.find_one({"is_super_admin": True, "is_deleted": {"$ne": True}, "is_active": {"$ne": False}}, {"id": 1})
     if not admin and env.get("SUPER_ADMIN_EMAIL") and len(env.get("SUPER_ADMIN_PASSWORD", "")) < 12:
         findings.append(("FAIL", "New platform-admin bootstrap needs a unique password of at least 12 characters."))
