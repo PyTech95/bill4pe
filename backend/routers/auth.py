@@ -174,7 +174,8 @@ async def otp_request(body: OtpRequestReq):
         raise HTTPException(400, "Invalid 10-digit phone number")
 
     # Production/live OTP requires a real email for first-time signup. Demo mode
-    # stays backwards-compatible for local automated testing only.
+    # stays backwards-compatible for local testing or the operator's explicit
+    # server-side screen-OTP compatibility setting.
     from services.otp import send_otp, is_demo
     existing = await db.users.find_one({"phone": f"+91{phone}"})
     if not existing and not body.email and not await is_demo():

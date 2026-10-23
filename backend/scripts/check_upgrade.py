@@ -32,14 +32,19 @@ def environment_problems(env):
 
 async def inspect_database(database, env):
     """Return non-identifying findings without modifying any collection."""
-    from services.app_settings import normalize_otp_mode
+    from services.app_settings import normalize_otp_mode, effective_otp_mode
     findings = []
     runtime = await database.app_settings.find_one({"_id": "runtime"}, {"_id": 0}) or {}
     production = any(env.get(name, "").strip().lower() in {"prod", "production"} for name in ("APP_ENV", "ENV"))
     configured_mode = runtime.get("otp_mode", env.get("OTP_MODE", "production"))
-    if production and normalize_otp_mode(configured_mode) != "production":
-        findings.append(("FAIL", "Existing OTP settings are not live. This release does not permit production demo authentication."))
-    if production:
+    mode = effective_otp_mode(configured_mode, env)
+    if mode == "disabled":
+        findings.append(("FAIL", "OTP mode is invalid. Choose Demo/development or Live/production explicitly."))
+    if production and mode == "development":
+        findings.append(("WARN", "Screen OTP is explicitly enabled by OTP_ALLOW_DEMO_IN_PRODUCTION. SMS credentials are not required for Demo; this does not verify phone ownership or certify App Review readiness."))
+    if production and mode == "production":
+        if normalize_otp_mode(configured_mode) != "production":
+            findings.append(("FAIL", "Existing OTP settings are not live. Screen OTP requires explicit server opt-in; otherwise configure live OTP before switching services."))
         key = str(runtime.get("otp_api_key") or env.get("MSG91_AUTH_KEY", "")).strip()
         if not key or key.upper().startswith(("REPLACE", "CHANGE_ME", "EXAMPLE")):
             findings.append(("FAIL", "Real MSG91 credentials are missing. Verify live SMS before switching services."))

@@ -8,10 +8,22 @@ import os
 from core.db import db
 from core.security import now_iso
 
-def production_environment() -> bool:
-    """Either deployment flag can require live OTP; DB settings cannot undo it."""
-    return any(os.environ.get(name, "").strip().lower() in ("production", "prod")
+def production_environment(env=None) -> bool:
+    """Check deployment flags without changing the rest of the app's policy."""
+    env = os.environ if env is None else env
+    return any(env.get(name, "").strip().lower() in ("production", "prod")
                for name in ("APP_ENV", "ENV"))
+
+
+def live_otp_required(env=None) -> bool:
+    """Demo on a production server requires an explicit server-only opt-in.
+
+    This flag permits the Admin's Demo/Live choice; it does not force Demo,
+    and a missing SMS configuration must never trigger an automatic fallback.
+    """
+    env = os.environ if env is None else env
+    return (production_environment(env)
+            and env.get("OTP_ALLOW_DEMO_IN_PRODUCTION", "false").strip().lower() != "true")
 
 
 def normalize_otp_mode(value) -> str:
@@ -22,6 +34,10 @@ def normalize_otp_mode(value) -> str:
         return "development"
     # Unknown and corrupted settings must never expose a generated login code.
     return "disabled"
+
+
+def effective_otp_mode(value, env=None) -> str:
+    return "production" if live_otp_required(env) else normalize_otp_mode(value)
 
 
 _env_otp_mode = normalize_otp_mode(os.environ.get("OTP_MODE", "production"))
@@ -41,16 +57,15 @@ DEFAULTS = {
 async def get_runtime_settings() -> dict:
     doc = await db.app_settings.find_one({"_id": "runtime"}, {"_id": 0}) or {}
     settings = {**DEFAULTS, **doc}
-    settings["otp_mode"] = normalize_otp_mode(settings.get("otp_mode"))
-    if production_environment():
-        settings["otp_mode"] = "production"
+    settings["otp_mode"] = effective_otp_mode(settings.get("otp_mode"))
+    if production_environment() and settings["otp_mode"] == "production":
         settings["otp_provider"] = "msg91"
     return settings
 
 
 async def update_runtime_settings(patch: dict) -> dict:
     clean = {k: v for k, v in patch.items() if v is not None and k in DEFAULTS}
-    if production_environment():
+    if live_otp_required():
         clean["otp_mode"] = "production"
         clean["otp_provider"] = "msg91"
     clean["updated_at"] = now_iso()

@@ -82,3 +82,40 @@ async def test_weak_new_admin_bootstrap_is_reported_without_creating_an_account(
     findings = await inspect_database(database, {**valid_env(), "SUPER_ADMIN_EMAIL": "operator@example.com", "SUPER_ADMIN_PASSWORD": "short"})
     assert any(status == "FAIL" and "bootstrap" in message for status, message in findings)
     assert await database.users.count_documents({}) == 0
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("source", ["runtime", "environment"])
+async def test_explicit_demo_upgrade_needs_no_sms_and_never_mutates_settings(source):
+    database = AsyncMongoMockClient().upgrade_preflight
+    await database.users.insert_one({"id": "operator", "is_super_admin": True})
+    env = valid_env()
+    env.pop("MSG91_AUTH_KEY")
+    env.pop("MSG91_OTP_TEMPLATE_ID")
+    env["OTP_ALLOW_DEMO_IN_PRODUCTION"] = "true"
+    env["OTP_MODE"] = "development"
+    if source == "runtime":
+        await database.app_settings.insert_one({"_id": "runtime", "otp_mode": "demo"})
+    before = await database.app_settings.find_one({"_id": "runtime"})
+    collections = set(await database.list_collection_names())
+    findings = await inspect_database(database, env)
+    assert not any(status == "FAIL" for status, _ in findings)
+    assert any(status == "WARN" and "Screen OTP" in message for status, message in findings)
+    assert await database.app_settings.find_one({"_id": "runtime"}) == before
+    assert set(await database.list_collection_names()) == collections
+
+
+@pytest.mark.asyncio
+async def test_demo_permission_does_not_skip_live_credentials_or_allow_corrupt_mode():
+    database = AsyncMongoMockClient().upgrade_preflight
+    await database.users.insert_one({"id": "operator", "is_super_admin": True})
+    env = valid_env()
+    env["OTP_ALLOW_DEMO_IN_PRODUCTION"] = "true"
+    env.pop("MSG91_AUTH_KEY")
+    env.pop("MSG91_OTP_TEMPLATE_ID")
+    live_findings = await inspect_database(database, env)
+    assert any(status == "FAIL" and "MSG91 credentials" in message for status, message in live_findings)
+    assert any(status == "FAIL" and "MSG91_OTP_TEMPLATE_ID" in message for status, message in live_findings)
+    env["OTP_MODE"] = "invalid"
+    findings = await inspect_database(database, env)
+    assert any(status == "FAIL" and "OTP mode is invalid" in message for status, message in findings)

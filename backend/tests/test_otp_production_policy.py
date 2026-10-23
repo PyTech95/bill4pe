@@ -1,4 +1,4 @@
-"""OTP delivery must never fall back to an exposed demo code in production."""
+"""Screen OTP requires deliberate opt-in; live delivery never falls back."""
 import importlib.util
 import os
 from datetime import datetime, timedelta, timezone
@@ -19,6 +19,7 @@ def database(monkeypatch):
     monkeypatch.delenv("APP_ENV", raising=False)
     monkeypatch.delenv("ENV", raising=False)
     monkeypatch.delenv("OTP_MODE", raising=False)
+    monkeypatch.delenv("OTP_ALLOW_DEMO_IN_PRODUCTION", raising=False)
     monkeypatch.setattr(app_settings, "db", database)
     monkeypatch.setattr(otp, "db", database)
     monkeypatch.setattr(app_settings, "DEFAULTS", {
@@ -131,6 +132,101 @@ async def test_explicit_local_development_mode_returns_single_use_demo_code(data
     assert "otp" not in stored and stored["otp_hash"] != code
     assert await otp.verify_otp("9000000003", code) is True
     assert await otp.verify_otp("9000000003", code) is False
+
+
+@pytest.mark.asyncio
+async def test_explicit_server_demo_preserves_web_and_installed_ios_response_without_sms(database, monkeypatch):
+    monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.setenv("OTP_ALLOW_DEMO_IN_PRODUCTION", "true")
+    monkeypatch.setattr(otp, "MSG91_OTP_TEMPLATE_ID", "")
+    await database.app_settings.insert_one({"_id": "runtime", "otp_mode": "demo"})
+    forbid_network(monkeypatch)
+    assert await otp.is_demo() is True
+    sent = await otp.send_otp("9000000020")
+    code = sent["development_otp"]
+    assert sent["mode"] == "development"
+    assert sent["demo_hint"] == f"Demo OTP: {code}"
+    assert os.environ["APP_ENV"] == "production"
+    assert await otp.verify_otp("9000000020", "wrong") is False
+    assert await otp.verify_otp("9000000020", code) is True
+    assert await otp.verify_otp("9000000020", code) is False
+    with pytest.raises(RuntimeError, match="wait"):
+        await otp.send_otp("9000000020")
+
+
+@pytest.mark.asyncio
+async def test_admin_can_switch_demo_to_live_with_opt_in_without_falling_back(database, monkeypatch):
+    monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.setenv("OTP_ALLOW_DEMO_IN_PRODUCTION", "true")
+    monkeypatch.setattr(otp, "MSG91_OTP_TEMPLATE_ID", "")
+    forbid_network(monkeypatch)
+    settings = await app_settings.update_runtime_settings({"otp_mode": "development"})
+    assert settings["otp_mode"] == "development"
+    settings = await app_settings.update_runtime_settings({"otp_mode": "live"})
+    assert settings["otp_mode"] == "production"
+    assert await otp.is_demo() is False
+    with pytest.raises(RuntimeError, match="API key"):
+        await otp.send_otp("9000000021")
+    assert await database.development_otps.count_documents({}) == 0
+
+
+@pytest.mark.asyncio
+async def test_disabling_opt_in_rejects_existing_screen_code(database, monkeypatch):
+    monkeypatch.setenv("ENV", "production")
+    monkeypatch.setenv("OTP_ALLOW_DEMO_IN_PRODUCTION", "true")
+    await database.app_settings.insert_one({"_id": "runtime", "otp_mode": "development"})
+    forbid_network(monkeypatch)
+    sent = await otp.send_otp("9000000022")
+    monkeypatch.delenv("OTP_ALLOW_DEMO_IN_PRODUCTION")
+    assert await otp.is_demo() is False
+    with pytest.raises(RuntimeError, match="API key"):
+        await otp.verify_otp("9000000022", sent["development_otp"])
+    assert await database.development_otps.count_documents({}) == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("flag", ["false", "1", "yes", "tru", ""])
+async def test_only_explicit_true_allows_demo_on_production_server(database, monkeypatch, flag):
+    monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.setenv("OTP_ALLOW_DEMO_IN_PRODUCTION", flag)
+    settings = await app_settings.update_runtime_settings({"otp_mode": "development"})
+    assert settings["otp_mode"] == "production"
+    assert await otp.is_demo() is False
+
+
+@pytest.mark.asyncio
+async def test_demo_opt_in_is_not_a_database_or_admin_setting(database, monkeypatch):
+    monkeypatch.setenv("APP_ENV", "production")
+    await database.app_settings.insert_one({"_id": "runtime", "otp_mode": "development",
+                                           "OTP_ALLOW_DEMO_IN_PRODUCTION": "true"})
+    assert await otp.is_demo() is False
+    await app_settings.update_runtime_settings({"OTP_ALLOW_DEMO_IN_PRODUCTION": "true"})
+    assert await otp.is_demo() is False
+
+
+@pytest.mark.asyncio
+async def test_explicit_opt_in_does_not_enable_unknown_otp_mode(database, monkeypatch):
+    monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.setenv("OTP_ALLOW_DEMO_IN_PRODUCTION", "true")
+    await database.app_settings.insert_one({"_id": "runtime", "otp_mode": "corrupted"})
+    forbid_network(monkeypatch)
+    assert await otp.is_demo() is False
+    with pytest.raises(RuntimeError, match="disabled"):
+        await otp.send_otp("9000000023")
+
+
+@pytest.mark.asyncio
+async def test_expired_screen_code_is_not_accepted_with_opt_in(database, monkeypatch):
+    monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.setenv("OTP_ALLOW_DEMO_IN_PRODUCTION", "true")
+    await database.app_settings.insert_one({"_id": "runtime", "otp_mode": "development"})
+    await database.development_otps.insert_one({
+        "phone": "9000000024", "otp_hash": otp._otp_hash("9000000024", "4567"),
+        "expires_at": (datetime.now(timezone.utc) - timedelta(seconds=1)).isoformat(),
+    })
+    forbid_network(monkeypatch)
+    assert await otp.verify_otp("9000000024", "4567") is False
+    assert await database.development_otps.count_documents({}) == 0
 
 
 class ProviderResponse:

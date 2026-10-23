@@ -14,7 +14,7 @@ import httpx
 
 from core.config import logger
 from core.db import db
-from services.app_settings import get_runtime_settings, normalize_otp_mode, production_environment
+from services.app_settings import get_runtime_settings, effective_otp_mode
 
 MSG91_AUTH_KEY = os.environ.get("MSG91_AUTH_KEY", "").strip()
 MSG91_OTP_TEMPLATE_ID = os.environ.get("MSG91_OTP_TEMPLATE_ID", "").strip()
@@ -23,13 +23,14 @@ OTP_EXPIRY_MINUTES = int(os.environ.get("OTP_EXPIRY_MINUTES", "5") or 5)
 
 async def is_demo() -> bool:
     cfg = await get_runtime_settings()
-    return not production_environment() and normalize_otp_mode(cfg.get("otp_mode")) == "development"
+    return effective_otp_mode(cfg.get("otp_mode")) == "development"
 
 
 def _effective_mode(cfg: dict) -> str:
     # Enforce the deployment boundary here as well as in runtime settings, so
-    # stale/cached settings cannot restore demo authentication in production.
-    mode = "production" if production_environment() else normalize_otp_mode(cfg.get("otp_mode"))
+    # stale/cached settings cannot restore demo authentication without the
+    # operator's explicit server-only compatibility flag.
+    mode = effective_otp_mode(cfg.get("otp_mode"))
     if mode not in ("production", "development"):
         raise RuntimeError("OTP is disabled because its mode is not configured correctly.")
     return mode
@@ -106,6 +107,7 @@ async def send_otp(phone10: str) -> dict:
         )
         logger.info("Development OTP generated for +91%s", phone10)
         return {"ok": True, "mode": "development", "development_otp": otp,
+                "demo_hint": f"Demo OTP: {otp}",
                 "otp_length": 4, "resend_seconds": resend_seconds}
 
     url = "https://control.msg91.com/api/v5/otp"
