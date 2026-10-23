@@ -24,6 +24,9 @@ DB_NAME = os.environ["DB_NAME"]
 # Fail fast in production: a missing/weak signing secret must never silently
 # fall back to a shared default for a billing app.
 JWT_SECRET = os.environ["JWT_SECRET"]
+if any(os.getenv(key, "").strip().lower() in {"production", "prod"} for key in ("APP_ENV", "ENV")):
+    if len(JWT_SECRET) < 32 or JWT_SECRET.upper().startswith(("REPLACE", "CHANGE_ME", "EXAMPLE")):
+        raise ValueError("Production JWT_SECRET must be a unique generated secret of at least 32 characters")
 CORS_ORIGINS = [o.strip() for o in os.environ.get("CORS_ORIGINS", "*").split(",") if o.strip()]
 # Capacitor native WebViews use local origins. Keep them allowed whenever CORS
 # is explicitly restricted so Android/iOS can call the same production API.

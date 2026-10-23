@@ -7,8 +7,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Optional
 
-import jwt
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials
 
@@ -18,6 +17,9 @@ from core.security import bearer, get_current_user, now_iso, check_pw
 from services.pdf import build_pdf_bytes
 from services.email import build_invoice_html, send_email, has_email
 from services import payment_service
+from services.wallet_debits import debit_fee, money_paise
+from services import invoice_sharing
+from services.document_auth import authenticate_document, document_headers
 from pydantic import BaseModel, EmailStr, Field
 import os
 import razorpay
@@ -38,32 +40,72 @@ class GenerateReq(BaseModel):
 
 @router.post("/bills/{eid}/generate")
 async def generate_bill(eid: str, body: Optional[GenerateReq] = None, user=Depends(get_current_user)):
-    """Charges the bill fee, then marks the official bill generated.
+    """Generate once with a frozen fee and a crash-safe wallet debit marker."""
+    proof_fields = (
+        body.razorpay_order_id if body else None,
+        body.razorpay_payment_id if body else None,
+        body.razorpay_signature if body else None,
+    )
+    if user.get("_client_platform") == "ios" and any(proof_fields):
+        raise HTTPException(403, "Digital service credits on iOS must be purchased with Apple In-App Purchase.")
+    if any(proof_fields) and not all(proof_fields):
+        raise HTTPException(400, "Complete Razorpay payment proof is required")
 
-    - Employee: deducts from the COMPANY wallet (centralised billing).
-    - Individual / Admin: deducts from the personal wallet; if the wallet is
-      short, the frontend collects the fee via Razorpay and re-calls this
-      endpoint with the razorpay_* proof (verified here → no wallet debit).
-    """
     exp = await db.expenses.find_one({"id": eid, "user_id": user["id"]}, {"_id": 0})
     if not exp:
         raise HTTPException(404, "Expense not found")
     if exp.get("bill_generated"):
         return {"bill_id": exp.get("bill_id"), "message": "Already generated"}
+    if user.get("role") == "employee" and exp.get("approval_status") != "approved":
+        raise HTTPException(403, "Bill is awaiting admin approval")
 
-    # Employee approval gating
-    if user.get("role") == "employee":
-        if exp.get("approval_status") != "approved":
-            raise HTTPException(403, "Bill is awaiting admin approval")
+    account = await db.users.find_one({"id": user["id"]})
+    if not account:
+        raise HTTPException(404, "User not found")
+    company_id = account.get("company_id") if account.get("user_type") == "corporate" else None
+    if exp.get("company_id") and exp["company_id"] != company_id:
+        raise HTTPException(403, "This expense does not belong to your company")
 
-    bill_id = f"B4P-{datetime.now(timezone.utc).strftime('%Y%m%d')}-{eid[:6].upper()}"
-    fee, fee_percent = await payment_service.bill_fee_for_user(user, exp.get("total"))
+    # Freeze the fee, wallet scope and bill number before charging. Concurrent
+    # requests and later admin percentage changes all reuse the same snapshot.
+    snapshot = exp.get("bill_fee_snapshot")
+    if not snapshot:
+        fee, fee_percent = await payment_service.bill_fee_for_user(account, exp.get("total"))
+        candidate = {
+            "fee_paise": money_paise(fee), "fee_percent": fee_percent,
+            "company_id": company_id, "expense_total": str(exp.get("total") or 0),
+            "bill_id": exp.get("bill_id") or f"B4P-{datetime.now(timezone.utc).strftime('%Y%m%d')}-{eid[:6].upper()}",
+            "created_at": now_iso(),
+        }
+        await db.expenses.update_one(
+            {"id": eid, "user_id": user["id"], "bill_fee_snapshot": None},
+            {"$set": {"bill_fee_snapshot": candidate}},
+        )
+        exp = await db.expenses.find_one({"id": eid, "user_id": user["id"]}, {"_id": 0})
+        snapshot = (exp or {}).get("bill_fee_snapshot")
+    if not snapshot:
+        raise HTTPException(409, "Could not reserve the bill fee. Please retry.")
+    if (snapshot.get("company_id") or None) != (company_id or None):
+        raise HTTPException(403, "This bill's wallet scope has changed. Start a new bill.")
+    if money_paise(snapshot.get("expense_total")) != money_paise(exp.get("total")):
+        raise HTTPException(409, "The amount changed after the bill fee was reserved. Start a new bill.")
+    fee = int(snapshot["fee_paise"]) / 100
+    fee_percent = snapshot["fee_percent"]
+    bill_id = snapshot["bill_id"]
     fee_paid_via = "wallet"
-    new_bal = None
 
-    # Did the client pay the fee via Razorpay? Verify the signature.
-    razorpay_ok = False
-    if body and body.razorpay_order_id and body.razorpay_payment_id and body.razorpay_signature:
+    # A prior request may have verified/bound the web payment and then crashed
+    # before setting bill_generated. Recover it even if the browser lost proof.
+    paid_order = await db.payment_orders.find_one({
+        "user_id": user["id"], "purpose": "bill_fee", "bill_expense_id": eid, "status": "paid",
+        "manual_transaction_id": None,
+    })
+    razorpay_ok = bool(paid_order and paid_order.get("payment_id"))
+    if razorpay_ok:
+        if money_paise(paid_order.get("amount")) != snapshot["fee_paise"]:
+            raise HTTPException(409, "The recorded fee payment needs review before generation")
+        fee_paid_via = "razorpay"
+    if all(proof_fields):
         if not _RZP:
             raise HTTPException(503, "Razorpay not configured")
         try:
@@ -74,80 +116,62 @@ async def generate_bill(eid: str, body: Optional[GenerateReq] = None, user=Depen
             })
         except Exception:
             raise HTTPException(400, "Fee payment verification failed")
-        ord_doc = await db.payment_orders.find_one(
-            {"order_id": body.razorpay_order_id, "user_id": user["id"], "purpose": "bill_fee"}
-        )
+        order_query = {"order_id": body.razorpay_order_id, "user_id": user["id"],
+                       "purpose": "bill_fee", "manual_transaction_id": None}
+        ord_doc = await db.payment_orders.find_one(order_query)
         if not ord_doc:
             raise HTTPException(404, "Fee payment order not found")
-        # Never trust the frontend fee amount: the Razorpay order used for this
-        # bill must equal the server-computed Bill Generation Charges exactly.
-        if abs(float(ord_doc.get("amount", 0.0)) - float(fee)) > 0.005:
+        if money_paise(ord_doc.get("amount")) != snapshot["fee_paise"]:
             raise HTTPException(400, "Fee payment amount does not match this bill")
-        if ord_doc.get("bill_expense_id") and ord_doc.get("bill_expense_id") != eid:
-            raise HTTPException(409, "This fee payment has already been used for another bill")
-        await db.payment_orders.update_one(
-            {"order_id": body.razorpay_order_id},
-            {"$set": {
-                "status": "paid", "payment_id": body.razorpay_payment_id,
-                "paid_at": now_iso(), "bill_expense_id": eid,
-            }},
+        # Claim the order for this expense atomically, including simultaneous
+        # requests for different bills. A read-then-unconditional-set is unsafe.
+        claimed = await db.payment_orders.update_one(
+            {**order_query, "$or": [{"bill_expense_id": None}, {"bill_expense_id": eid}]},
+            {"$set": {"status": "paid", "payment_id": body.razorpay_payment_id,
+                      "paid_at": now_iso(), "bill_expense_id": eid}},
         )
+        if not claimed.matched_count:
+            raise HTTPException(409, "This fee payment has already been used for another bill")
         razorpay_ok = True
         fee_paid_via = "razorpay"
 
-    if user.get("user_type") == "corporate" and user.get("company_id"):
-        company = await db.companies.find_one({"id": user["company_id"]})
-        if not company:
-            raise HTTPException(404, "Company not found")
-        bal = float(company.get("wallet_balance", 0.0))
-        if bal < fee:
-            raise HTTPException(
-                402,
-                f"Company wallet has insufficient balance. Need ₹{fee:.2f}, have ₹{bal:.2f}. Ask your admin to recharge."
-            )
-        new_bal = round(bal - fee, 2)
-        await db.companies.update_one({"id": company["id"]}, {"$set": {"wallet_balance": new_bal}})
-        if fee > 0:
-            await db.wallet_txns.insert_one({
-                "id": str(uuid.uuid4()),
-                "company_id": company["id"],
-                "user_id": user["id"],
-                "type": "debit",
-                "amount": fee,
-                "reason": f"Bill generation by {user.get('name')}: {bill_id}",
-                "created_at": now_iso(),
-            })
+    if razorpay_ok:
+        wallet = await (db.companies if company_id else db.users).find_one({"id": company_id or user["id"]})
+        if not wallet:
+            raise HTTPException(404, "Company not found" if company_id else "User not found")
+        new_bal = money_paise(wallet.get("wallet_balance")) / 100
     else:
-        u = await db.users.find_one({"id": user["id"]})
-        bal = float(u.get("wallet_balance", 0.0))
-        if razorpay_ok:
-            # Fee already collected via Razorpay — no wallet debit.
-            new_bal = bal
-        else:
-            if fee > 0:
-                pin = ((body.wallet_pin if body else None) or "").strip()
-                if len(pin) != 4 or not pin.isdigit():
-                    raise HTTPException(400, "Enter your 4-digit Wallet PIN")
-                if not u.get("wallet_pin_hash"):
-                    raise HTTPException(400, "Wallet PIN is not set")
-                if not check_pw(pin, u["wallet_pin_hash"]):
-                    raise HTTPException(401, "Incorrect Wallet PIN")
-            if bal < fee:
-                # Signal the frontend to collect the fee via Razorpay.
-                raise HTTPException(402, f"Insufficient wallet balance. Need ₹{fee:.2f}, have ₹{bal:.2f}")
-            new_bal = round(bal - fee, 2)
-            await db.users.update_one({"id": user["id"]}, {"$set": {"wallet_balance": new_bal}})
-            await db.wallet_txns.insert_one({
-                "id": str(uuid.uuid4()), "user_id": user["id"], "type": "debit",
-                "amount": fee, "reason": f"Bill generation: {bill_id}", "created_at": now_iso()
-            })
+        if not company_id and fee > 0:
+            pin = ((body.wallet_pin if body else None) or "").strip()
+            if len(pin) != 4 or not pin.isdigit():
+                raise HTTPException(400, "Enter your 4-digit Wallet PIN")
+            if not account.get("wallet_pin_hash"):
+                raise HTTPException(400, "Wallet PIN is not set")
+            if not check_pw(pin, account["wallet_pin_hash"]):
+                raise HTTPException(401, "Incorrect Wallet PIN")
+        try:
+            result = await debit_fee(
+                collection="companies" if company_id else "users",
+                wallet_id=company_id or user["id"], company_id=company_id,
+                operation_key=f"bill:{eid}", transaction_id=f"bill:{eid}",
+                user_id=user["id"], fee_paise=int(snapshot["fee_paise"]),
+                fee_percent=fee_percent, reason=f"Bill generation: {bill_id}", database=db,
+            )
+        except ValueError as error:
+            raise HTTPException(403, str(error)) from None
+        if result["status"] == "insufficient":
+            prefix = "Company wallet has insufficient balance" if company_id else "Insufficient wallet balance"
+            raise HTTPException(402, f"{prefix}. Need ₹{fee:.2f}, have ₹{result['wallet_balance']:.2f}")
+        new_bal = result["wallet_balance"]
+        fee = result["fee_paise"] / 100
 
-    await db.expenses.update_one({"id": eid}, {"$set": {
+    await db.expenses.update_one({"id": eid, "user_id": user["id"]}, {"$set": {
         "bill_generated": True, "bill_id": bill_id,
-        "bill_fee": fee, "bill_fee_percent": fee_percent,
+        "bill_fee": fee, "bill_fee_percent": fee_percent, "bill_fee_settled": True,
         "bill_generated_at": now_iso(), "bill_fee_paid_via": fee_paid_via,
     }})
-    return {"bill_id": bill_id, "wallet_balance": new_bal, "fee": fee, "fee_percent": fee_percent, "fee_paid_via": fee_paid_via}
+    return {"bill_id": bill_id, "wallet_balance": new_bal, "fee": fee,
+            "fee_percent": fee_percent, "fee_paid_via": fee_paid_via}
 
 
 @router.get("/bills/fee-info")
@@ -159,32 +183,46 @@ async def bill_fee_info(user=Depends(get_current_user)):
 
 
 @router.get("/bills/{eid}/pdf")
-async def get_bill_pdf(eid: str, token: Optional[str] = None, creds: HTTPAuthorizationCredentials = Depends(bearer)):
-    # Allow auth via either Bearer header or ?token= (for direct download links)
-    auth_token = None
-    if creds:
-        auth_token = creds.credentials
-    elif token:
-        auth_token = token
-    if not auth_token:
-        raise HTTPException(401, "Not authenticated")
-    try:
-        payload = jwt.decode(auth_token, JWT_SECRET, algorithms=["HS256"])
-        uid = payload["uid"]
-    except jwt.PyJWTError:
-        raise HTTPException(401, "Invalid token")
+async def get_bill_pdf(eid: str, token: Optional[str] = None, creds: HTTPAuthorizationCredentials = Depends(bearer), request: Request = None):
+    # Previously generated owner invoices remain downloadable after access or
+    # organization expiry. Deleted accounts are always denied by the adapter.
+    user, legacy_query = await authenticate_document(request=request, token=token, creds=creds, database=db, allow_inactive=True)
+    uid = user["id"]
 
     exp = await db.expenses.find_one({"id": eid, "user_id": uid}, {"_id": 0})
     if not exp:
         raise HTTPException(404, "Expense not found")
-    user = await db.users.find_one({"id": uid}, {"_id": 0})
+    if not exp.get("bill_generated") or not exp.get("bill_id"):
+        raise HTTPException(402, "Generate your self invoice before downloading its PDF")
     pdf_bytes = build_pdf_bytes(exp, user)
-    fname = f"{exp.get('bill_id') or 'bill'}.pdf"
+    fname = re.sub(r"[^A-Za-z0-9_-]", "_", str(exp.get("bill_id") or "BILL4PE-invoice")) + ".pdf"
     return StreamingResponse(
         io.BytesIO(pdf_bytes),
         media_type="application/pdf",
-        headers={"Content-Disposition": f'inline; filename="{fname}"'},
+        headers=document_headers(f'inline; filename="{fname}"', legacy_query=legacy_query),
     )
+
+
+@router.post("/bills/{eid}/share")
+async def create_bill_share(eid: str, user=Depends(get_current_user)):
+    return await invoice_sharing.create_share(eid, user["id"], database=db)
+
+
+@router.post("/bills/{eid}/share/revoke")
+async def revoke_bill_shares(eid: str, user=Depends(get_current_user)):
+    return await invoice_sharing.revoke_shares(eid, user["id"], database=db)
+
+
+@router.get("/bills/shared/{share_token}/pdf")
+async def get_shared_bill_pdf(share_token: str):
+    expense, owner = await invoice_sharing.resolve_share(share_token, database=db)
+    pdf_bytes = build_pdf_bytes(expense, owner)
+    filename = re.sub(r"[^A-Za-z0-9_-]", "_", str(expense.get("bill_id") or "BILL4PE-invoice")) + ".pdf"
+    return StreamingResponse(io.BytesIO(pdf_bytes), media_type="application/pdf", headers={
+        "Content-Disposition": f'inline; filename="{filename}"',
+        "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer",
+        "X-Robots-Tag": "noindex, nofollow, noarchive",
+    })
 
 
 class EmailBillReq(BaseModel):

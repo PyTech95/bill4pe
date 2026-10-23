@@ -2,7 +2,7 @@
 import re
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 
 from core.config import logger
 from core.db import db
@@ -12,10 +12,25 @@ from core.models import (
 )
 from core.security import (
     get_current_user, hash_pw, check_pw, make_token, now_iso,
+    PUBLIC_USER_PROJECTION,
 )
 from services.referrals import apply_referral, ensure_referral_code
+from core.ios_policy import native_ios_request, ios_company_access
 
 router = APIRouter(tags=["auth"])
+
+
+async def _session_result(uid: str, request: Request):
+    fresh = await db.users.find_one(
+        {"id": uid}, PUBLIC_USER_PROJECTION
+    )
+    if not fresh or fresh.get("is_deleted"):
+        raise HTTPException(401, "This account is no longer available.")
+    platform = "ios" if native_ios_request(request) else None
+    if platform:
+        fresh["ios_organization_access"] = await ios_company_access(fresh)
+    from core.api_contract import modern_request
+    return {"token": make_token(uid, platform, 2 if modern_request(request) else None), "user": fresh}
 
 
 @router.get("/auth/public-settings")
@@ -31,7 +46,9 @@ async def public_auth_settings():
 
 
 @router.post("/auth/register")
-async def register(body: RegisterReq):
+async def register(body: RegisterReq, request: Request):
+    if native_ios_request(request) and (body.user_type or "individual").lower().strip() != "individual":
+        raise HTTPException(403, "New organization registration is not available in the iOS app. Existing members can sign in.")
     existing = await db.users.find_one({"email": body.email.lower()})
     if existing:
         raise HTTPException(400, "Email already registered")
@@ -79,28 +96,20 @@ async def register(body: RegisterReq):
     })
     await apply_referral(uid, body.referrer_code)
     await ensure_referral_code(uid)
-    fresh = await db.users.find_one(
-        {"id": uid}, {"_id": 0, "password": 0, "wallet_pin_hash": 0}
-    )
-    token = make_token(uid)
-    return {"token": token, "user": fresh}
+    return await _session_result(uid, request)
 
 
 @router.post("/auth/login")
-async def login(body: LoginReq):
+async def login(body: LoginReq, request: Request):
     user = await db.users.find_one({"email": body.email.lower()})
-    if not user or not check_pw(body.password, user["password"]):
+    if not user or user.get("is_deleted") or not user.get("password") or not check_pw(body.password, user["password"]):
         raise HTTPException(401, "Invalid credentials")
-    token = make_token(user["id"])
-    fresh = await db.users.find_one(
-        {"id": user["id"]}, {"_id": 0, "password": 0, "wallet_pin_hash": 0}
-    )
-    return {"token": token, "user": fresh}
+    return await _session_result(user["id"], request)
 
 
 @router.get("/auth/me")
 async def me(user=Depends(get_current_user)):
-    return user
+    return {key: value for key, value in user.items() if key not in {"_api_contract"}}
 
 
 @router.put("/auth/me")
@@ -124,7 +133,7 @@ async def update_profile(body: ProfileUpdate, user=Depends(get_current_user)):
     if patch:
         await db.users.update_one({"id": user["id"]}, {"$set": patch})
     updated = await db.users.find_one(
-        {"id": user["id"]}, {"_id": 0, "password": 0, "wallet_pin_hash": 0}
+        {"id": user["id"]}, PUBLIC_USER_PROJECTION
     )
     return updated
 
@@ -144,12 +153,12 @@ async def change_password(body: PasswordChange, user=Depends(get_current_user)):
 
 @router.delete("/auth/me")
 async def delete_account(user=Depends(get_current_user)):
-    uid = user["id"]
-    await db.expenses.delete_many({"user_id": uid})
-    await db.wallet_txns.delete_many({"user_id": uid})
-    await db.reports.delete_many({"user_id": uid})
-    await db.users.delete_one({"id": uid})
-    return {"ok": True}
+    from services.account_deletion import erase_account
+    try:
+        return await erase_account(user["id"], database=db)
+    except Exception:
+        logger.exception("Account erasure is pending retry")
+        raise HTTPException(503, "Your account is disabled and deletion is being completed. Please retry; remaining cleanup will also be retried automatically.")
 
 
 # ---- Phone OTP (MSG91 live mode or explicit development demo mode) ----
@@ -182,7 +191,7 @@ async def otp_request(body: OtpRequestReq):
 
 
 @router.post("/auth/otp/verify")
-async def otp_verify(body: OtpVerifyReq):
+async def otp_verify(body: OtpVerifyReq, request: Request):
     phone = _norm_phone(body.phone)
     if len(phone) != 10:
         raise HTTPException(400, "Invalid phone number")
@@ -235,15 +244,11 @@ async def otp_verify(body: OtpVerifyReq):
         await db.users.update_one({"id": user["id"]}, {"$set": {"phone_verified": True}})
         user = await db.users.find_one({"id": user["id"]})
 
-    token = make_token(user["id"])
-    fresh = await db.users.find_one(
-        {"id": user["id"]}, {"_id": 0, "password": 0, "wallet_pin_hash": 0}
-    )
-    return {"token": token, "user": fresh}
+    return await _session_result(user["id"], request)
 
 
 @router.post("/auth/employee-login")
-async def employee_login(body: EmployeeLoginReq):
+async def employee_login(body: EmployeeLoginReq, request: Request):
     """Corporate employee login using a memorable 6-digit employee code + 6-digit PIN.
 
     Email/password login remains available for backwards compatibility.
@@ -257,8 +262,4 @@ async def employee_login(body: EmployeeLoginReq):
     })
     if not user or user.get("is_active", True) is False or not user.get("password") or not check_pw(pin, user["password"]):
         raise HTTPException(401, "Invalid employee code or PIN")
-    token = make_token(user["id"])
-    fresh = await db.users.find_one(
-        {"id": user["id"]}, {"_id": 0, "password": 0, "wallet_pin_hash": 0}
-    )
-    return {"token": token, "user": fresh}
+    return await _session_result(user["id"], request)

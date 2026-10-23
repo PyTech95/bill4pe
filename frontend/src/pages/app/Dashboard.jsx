@@ -1,9 +1,11 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { CATEGORIES, catByKey } from '@/lib/categories';
 import { Filter, FileText, ChevronRight, TrendingUp, Download, Plane, Search, FileBarChart } from 'lucide-react';
 import { Input } from '@/components/ui/input';
-import api, { API } from '@/lib/api';
+import api from '@/lib/api';
+import { downloadExport } from '@/lib/exports';
+import { toast } from 'sonner';
 import { useAuth } from '@/lib/auth';
 
 const filters = [
@@ -34,25 +36,34 @@ export default function Dashboard() {
     );
   }, [expenses, q]);
 
-  const load = async () => {
+  const load = useCallback(async (signal) => {
     const params = {};
     if (days) params.days = days;
     if (cat) params.category = cat;
     const [e, s] = await Promise.all([
-      api.get('/expenses', { params }),
-      api.get('/expenses/stats'),
+      api.get('/expenses', { params, signal }),
+      api.get('/expenses/stats', { signal }),
     ]);
+    if (signal.aborted) return;
     setExpenses(e.data?.expenses || []);
-    setStats(s.data || stats);
-  };
-  useEffect(() => { load(); /* eslint-disable-next-line */ }, [days, cat]);
+    setStats((previous) => s.data || previous);
+  }, [days, cat]);
+  useEffect(() => {
+    const controller = new AbortController();
+    load(controller.signal).catch(() => {
+      if (!controller.signal.aborted) toast.error('Could not load expenses. Please retry.');
+    });
+    return () => controller.abort();
+  }, [load]);
 
-  const csvUrl = () => {
-    const token = localStorage.getItem('bill4pe_token');
-    const params = new URLSearchParams({ token: token || '' });
+  const exportCsv = async () => {
+    const params = new URLSearchParams();
     if (days) params.set('days', days);
     if (cat) params.set('category', cat);
-    return `${API}/expenses/export.csv?${params.toString()}`;
+    try {
+      await downloadExport(`/expenses/export.csv?${params.toString()}`, 'bill4pe-expenses.csv');
+      toast.success('Expense export saved');
+    } catch (error) { toast.error(error?.message || 'Could not export expenses'); }
   };
 
   return (
@@ -79,14 +90,14 @@ export default function Dashboard() {
           >
             <Plane className="w-3.5 h-3.5" /> Trips
           </button>
-          <a
-            href={csvUrl()} target="_blank" rel="noopener noreferrer"
+          <button
+            type="button" onClick={exportCsv}
             data-testid="dashboard-csv-btn"
             className="press-down inline-flex items-center gap-1.5 h-9 px-3 rounded-full bg-navy text-white text-xs font-semibold hover:bg-[#152042]"
             title="Export as CSV"
           >
             <Download className="w-3.5 h-3.5" /> CSV
-          </a>
+          </button>
         </div>
       </div>
 

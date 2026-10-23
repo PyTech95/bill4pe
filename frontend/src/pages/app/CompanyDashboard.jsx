@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -14,6 +14,7 @@ import api from '@/lib/api';
 import { publicWebUrl } from '@/lib/urls';
 import { useAuth } from '@/lib/auth';
 import { openRazorpay } from '@/lib/razorpay';
+import ManualReceiptReview from '@/components/ManualReceiptReview';
 
 const TABS = [
   { key: 'overview',  label: 'Overview',  icon: Building2 },
@@ -70,6 +71,8 @@ export default function CompanyDashboard() {
 
   const stats = data?.stats || { employees: 0, pending_approvals: 0, month_spend: 0, wallet_balance: 0 };
   const company = data?.company || {};
+  const canReviewReceipts = user?.user_type === 'corporate' && user?.is_active !== false
+    && company.id === user.company_id && company.admin_id === user.id && company.is_active !== false;
 
   return (
     <div className="space-y-5" data-testid="company-dashboard">
@@ -107,6 +110,8 @@ export default function CompanyDashboard() {
         <KPI label="Spend (mo)" value={inr(stats.month_spend)} icon={ArrowUpRight} testid="kpi-spend" />
         <KPI label="Wallet" value={inr(stats.wallet_balance)} icon={WalletIcon} testid="kpi-wallet" />
       </div>
+
+      <ManualReceiptReview key={user.id} authorized={canReviewReceipts} collapsible />
 
       {/* Tabs */}
       <div className="grid grid-cols-4 gap-1 p-1 bg-slate-100 rounded-2xl" data-testid="company-tabs">
@@ -542,14 +547,14 @@ const Approvals = ({ onChange }) => {
   const [reason, setReason] = useState('');
   const [detail, setDetail] = useState(null); // clicked expense for detail modal
 
-  const load = async () => {
+  const load = useCallback(async () => {
     setLoading(true);
     try {
       const { data } = await api.get(`/company/approvals?status=${tab}`);
       setItems(data.approvals || []);
     } finally { setLoading(false); }
-  };
-  useEffect(() => { load(); /* eslint-disable-next-line */ }, [tab]);
+  }, [tab]);
+  useEffect(() => { load(); }, [load]);
 
   const approve = async (id) => {
     try {

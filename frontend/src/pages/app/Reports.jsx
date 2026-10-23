@@ -12,7 +12,8 @@ import {
   Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger, SheetDescription,
 } from '@/components/ui/sheet';
 import { toast } from 'sonner';
-import api, { API } from '@/lib/api';
+import api from '@/lib/api';
+import { downloadExport } from '@/lib/exports';
 import { catByKey } from '@/lib/categories';
 
 const monthLabel = () => {
@@ -84,9 +85,13 @@ export default function Reports() {
     } catch { toast.error('Could not delete'); }
   };
 
-  const pdfUrl = (id) => {
-    const token = localStorage.getItem('bill4pe_token');
-    return `${API}/reports/${id}/pdf?token=${encodeURIComponent(token || '')}`;
+
+
+  const downloadReportPdf = async (report) => {
+    try {
+      await downloadExport(`/reports/${encodeURIComponent(report.id)}/pdf`, `bill4pe-report-${report.id.slice(0, 8)}.pdf`);
+      toast.success('Report PDF saved');
+    } catch (error) { toast.error(error?.message || 'Could not save report'); }
   };
 
   return (
@@ -230,13 +235,13 @@ export default function Reports() {
                 </div>
               </div>
               <div className="mt-3 pt-3 border-t border-soft flex items-center gap-2">
-                <a
-                  href={pdfUrl(r.id)} target="_blank" rel="noopener noreferrer"
+                <button
+                  type="button" onClick={() => downloadReportPdf(r)}
                   className="press-down flex-1 inline-flex items-center justify-center gap-1.5 h-9 rounded-full bg-navy text-white text-xs font-semibold hover:bg-[#152042]"
                   data-testid={`report-download-${r.id}`}
                 >
                   <Download className="w-3.5 h-3.5" /> Download PDF
-                </a>
+                </button>
                 <button
                   onClick={() => removeReport(r.id)}
                   className="press-down h-9 w-9 rounded-full border border-soft grid place-items-center hover:border-red-300 hover:text-red-600"

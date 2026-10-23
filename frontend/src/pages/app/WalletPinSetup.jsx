@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Navigate, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { LockKeyhole, Loader2, ShieldCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -92,6 +92,7 @@ export default function WalletPinSetup() {
           <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5" />
           <span>Your PIN is stored securely and is never displayed in the app.</span>
         </div>
+        <Link to="/app/profile" className="block text-center text-sm underline text-slate-600" data-testid="pin-account-management">Manage profile or delete account</Link>
       </form>
     </div>
   );

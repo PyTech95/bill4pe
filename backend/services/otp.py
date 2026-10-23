@@ -14,15 +14,24 @@ import httpx
 
 from core.config import logger
 from core.db import db
-from services.app_settings import get_runtime_settings
+from services.app_settings import get_runtime_settings, normalize_otp_mode, production_environment
 
-OTP_MODE = os.environ.get("OTP_MODE", "demo").strip().lower()
 MSG91_AUTH_KEY = os.environ.get("MSG91_AUTH_KEY", "").strip()
 OTP_EXPIRY_MINUTES = int(os.environ.get("OTP_EXPIRY_MINUTES", "5") or 5)
 
 
 async def is_demo() -> bool:
-    return (await get_runtime_settings()).get("otp_mode") != "production"
+    cfg = await get_runtime_settings()
+    return not production_environment() and normalize_otp_mode(cfg.get("otp_mode")) == "development"
+
+
+def _effective_mode(cfg: dict) -> str:
+    # Enforce the deployment boundary here as well as in runtime settings, so
+    # stale/cached settings cannot restore demo authentication in production.
+    mode = "production" if production_environment() else normalize_otp_mode(cfg.get("otp_mode"))
+    if mode not in ("production", "development"):
+        raise RuntimeError("OTP is disabled because its mode is not configured correctly.")
+    return mode
 
 
 def _mobile(phone10: str) -> str:
@@ -40,6 +49,10 @@ def _otp_hash(phone10: str, otp: str) -> str:
 
 async def send_otp(phone10: str) -> dict:
     cfg = await get_runtime_settings()
+    mode = _effective_mode(cfg)
+    api_key = str(cfg.get("otp_api_key") or MSG91_AUTH_KEY).strip()
+    if mode == "production":
+        _ensure_live_config(api_key)
     resend_seconds = max(10, min(3600, int(cfg.get("otp_resend_seconds", 60))))
     max_requests = max(1, min(20, int(cfg.get("otp_max_requests", 5))))
     lock_minutes = max(1, min(1440, int(cfg.get("otp_lock_minutes", 15))))
@@ -74,7 +87,7 @@ async def send_otp(phone10: str) -> dict:
         raise RuntimeError(f"Too many OTP requests. Please try again after {lock_minutes} minute(s).")
     await db.otp_rate_limits.update_one({"phone": phone10}, {"$set": update, "$unset": {"locked_until": ""}}, upsert=True)
 
-    if cfg.get("otp_mode") != "production":
+    if mode == "development":
         otp = f"{secrets.randbelow(10000):04d}"
         expires_at = (now + timedelta(minutes=int(cfg.get("otp_expiry_minutes", 5)))).isoformat()
         await db.development_otps.update_one(
@@ -86,8 +99,6 @@ async def send_otp(phone10: str) -> dict:
         return {"ok": True, "mode": "development", "development_otp": otp,
                 "otp_length": 4, "resend_seconds": resend_seconds}
 
-    api_key = str(cfg.get("otp_api_key") or MSG91_AUTH_KEY).strip()
-    _ensure_live_config(api_key)
     url = "https://control.msg91.com/api/v5/otp"
     params = {
         "mobile": _mobile(phone10),
@@ -101,15 +112,17 @@ async def send_otp(phone10: str) -> dict:
         data = resp.json()
     except Exception:
         data = {}
-    if resp.status_code >= 400 or str(data.get("type", "")).lower() not in ("success", ""):
-        logger.error("MSG91 send OTP failed status=%s response=%s", resp.status_code, str(data)[:300])
+    if (not 200 <= resp.status_code < 300 or not isinstance(data, dict)
+            or str(data.get("type", "")).strip().lower() != "success"):
+        logger.error("MSG91 send OTP failed status=%s", resp.status_code)
         raise RuntimeError("OTP could not be sent. Please try again.")
     return {"ok": True, "mode": "production", "otp_length": 4, "resend_seconds": resend_seconds}
 
 
 async def verify_otp(phone10: str, otp: str) -> bool:
     cfg = await get_runtime_settings()
-    if cfg.get("otp_mode") != "production":
+    mode = _effective_mode(cfg)
+    if mode == "development":
         row = await db.development_otps.find_one({"phone": phone10}) or {}
         if not row.get("otp_hash") or not row.get("expires_at"):
             return False
@@ -135,5 +148,10 @@ async def verify_otp(phone10: str, otp: str) -> bool:
         data = resp.json()
     except Exception:
         data = {}
-    text = (str(data.get("message", "")) + " " + str(data.get("type", ""))).lower()
-    return resp.status_code < 400 and ("verified" in text or "success" in text) and "invalid" not in text and "expired" not in text
+    if not 200 <= resp.status_code < 300 or not isinstance(data, dict):
+        return False
+    # MSG91 can return an error body with HTTP 200. Accept only an explicit
+    # successful verification; "OTP not verified" must never authenticate.
+    message = str(data.get("message", "")).strip().lower()
+    return (str(data.get("type", "")).strip().lower() == "success"
+            and message in {"otp verified success", "otp verified successfully", "number_verified_successfully"})

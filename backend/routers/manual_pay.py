@@ -7,12 +7,13 @@ proof upload with private storage (spec §41).
 import os
 from typing import Optional
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
 
+from core.config import logger
 from core.db import db
-from core.security import get_current_user
+from core.security import get_current_user, now_iso
 from services import manual_flow_service as mf
 
 router = APIRouter(tags=["manual-pay"])
@@ -23,8 +24,27 @@ _ALLOWED_EXT = {".jpg", ".jpeg", ".png", ".webp"}
 _MAX_BYTES = 5 * 1024 * 1024
 
 
-def _is_admin(user) -> bool:
-    return bool(user.get("is_super_admin")) or user.get("role") in ("admin", "superadmin")
+def _is_platform_admin(user) -> bool:
+    # This flag is read from the authenticated user document, never a request
+    # body or role label. Truthy strings and a self-assigned role are not enough.
+    return user.get("is_super_admin") is True
+
+
+async def _admin_transaction_scope(user) -> dict:
+    if _is_platform_admin(user):
+        return {}
+    company_id = user.get("company_id")
+    if (user.get("user_type") != "corporate" or user.get("role") != "admin"
+            or not company_id or user.get("is_active", True) is False):
+        raise HTTPException(403, "An active company administrator is required")
+    company = await db.companies.find_one({
+        "id": company_id, "admin_id": user["id"], "is_active": {"$ne": False},
+    }, {"_id": 0, "id": 1})
+    if not company:
+        raise HTTPException(403, "Company administrator membership is not active")
+    # A company signup grants access only to transactions already bound to
+    # that company by the server, never personal or other-company records.
+    return {"company_id": company_id}
 
 
 class FirstScanReq(BaseModel):
@@ -126,6 +146,7 @@ async def restart(tid: str, user=Depends(get_current_user)):
 async def submit_proof(
     tid: str,
     screenshot: UploadFile = File(...),
+    use_ai: bool = Form(True),
     user=Depends(get_current_user),
 ):
     """Receipt-first proof: the screenshot is the ONLY accepted evidence.
@@ -160,8 +181,17 @@ async def submit_proof(
 
     try:
         return await mf.submit_proof(
-            user, tid, image_bytes=norm, mime=mime, proof_record=stored
+            user, tid, image_bytes=norm, mime=mime, proof_record=stored, use_ai=use_ai
         )
+    except HTTPException:
+        # A fail-closed privacy/database check can reject processing after the
+        # upload is stored. Remove its unattached blob while preserving the
+        # original error even if cleanup is temporarily unavailable.
+        try:
+            await payment_proof_storage.delete_payment_proof(stored["id"])
+        except Exception:  # noqa: BLE001
+            logger.warning("Unable to clean up unattached receipt after rejected processing")
+        raise
     except LookupError:
         # Do not leave an unattached MongoDB blob when the transaction is invalid.
         await payment_proof_storage.delete_payment_proof(stored["id"])
@@ -176,8 +206,10 @@ async def proof_file(tid: str, user=Depends(get_current_user)):
     txn = await db.manual_transactions.find_one({"id": tid})
     if not txn:
         raise HTTPException(404, "Transaction not found")
-    if txn.get("user_id") != user["id"] and not _is_admin(user):
-        raise HTTPException(403, "Not authorized")
+    if txn.get("user_id") != user["id"] and not _is_platform_admin(user):
+        scope = await _admin_transaction_scope(user)
+        if txn.get("company_id") != scope["company_id"]:
+            raise HTTPException(403, "Not authorized")
     # New receipts live in MongoDB.  Legacy filesystem fallback is retained only
     # so old bills remain viewable until the one-time migration has run.
     proof_db_id = txn.get("proof_db_id")
@@ -256,9 +288,8 @@ async def status(tid: str, user=Depends(get_current_user)):
 # ---------------- Admin ----------------
 @router.get("/manual-pay/admin/transactions")
 async def admin_list(user=Depends(get_current_user)):
-    if not _is_admin(user):
-        raise HTTPException(403, "Admin only")
-    rows = await db.manual_transactions.find({}, {"_id": 0}).sort("created_at", -1).to_list(500)
+    scope = await _admin_transaction_scope(user)
+    rows = await db.manual_transactions.find(scope, {"_id": 0}).sort("created_at", -1).to_list(500)
     for r in rows:
         if r.get("utr_full"):
             r["utr_full"] = mf._mask_utr(r["utr_full"])
@@ -267,18 +298,54 @@ async def admin_list(user=Depends(get_current_user)):
 
 class ReviewReq(BaseModel):
     action: str  # "reviewed" | "rejected"
+    expected_proof_db_id: Optional[str] = None
+    expected_proof_file: Optional[str] = None
 
 
 @router.post("/manual-pay/admin/{tid}/review")
 async def admin_review(tid: str, body: ReviewReq, user=Depends(get_current_user)):
-    if not _is_admin(user):
-        raise HTTPException(403, "Admin only")
+    scope = await _admin_transaction_scope(user)
     if body.action not in ("reviewed", "rejected"):
         raise HTTPException(400, "Invalid action")
+    query = {"id": tid, **scope}
+    txn = await db.manual_transactions.find_one(query)
+    if not txn:
+        raise HTTPException(404, "Transaction not found")
+    # New review clients submit the identity of the receipt actually displayed
+    # to the operator. Explicit nulls are meaningful for the other storage type;
+    # older clients that send only action remain compatible.
+    expected_proof = {
+        field.removeprefix("expected_"): getattr(body, field)
+        for field in ("expected_proof_db_id", "expected_proof_file")
+        if field in body.model_fields_set
+    }
+    if any(txn.get(field) != expected for field, expected in expected_proof.items()):
+        raise HTTPException(409, "Receipt changed; reload it before reviewing")
+    if (not (txn.get("proof_db_id") or txn.get("proof_file"))
+            or txn.get("proof_status") not in ("proof_submitted", "partial_reference")):
+        raise HTTPException(400, "A payment receipt must be submitted before review")
+    if (txn.get("fee_status") in ("paid", "pending") or txn.get("bill_id")
+            or txn.get("bill_status") in ("generated", "generating")
+            or txn.get("state") in ("cancelled", mf.S_COMPLETED)):
+        raise HTTPException(409, "A finalized or processing transaction cannot be reviewed")
     status_val = "admin_reviewed" if body.action == "reviewed" else "rejected"
+    patch = {
+        "merchant_verification_status": status_val, "reviewed_by": user["id"],
+        "reviewed_at": now_iso(), "updated_at": now_iso(),
+        "fee_status": "due" if body.action == "reviewed" else "not_started",
+        "state": mf.S_FEE_DUE if body.action == "reviewed" else mf.S_PROOF_SUBMITTED,
+    }
+    # Recheck the receipt and financial state in the write, so a concurrent
+    # upload/payment/generation cannot be overwritten by a stale review.
     res = await db.manual_transactions.update_one(
-        {"id": tid}, {"$set": {"merchant_verification_status": status_val}},
+        {**query, "fee_status": {"$nin": ["paid", "pending"]},
+         "bill_status": {"$nin": ["generated", "generating"]},
+         "bill_id": {"$in": [None, ""]}, "state": {"$nin": ["cancelled", mf.S_COMPLETED]},
+         "merchant_verification_status": txn.get("merchant_verification_status"),
+         "proof_db_id": txn.get("proof_db_id"), "proof_file": txn.get("proof_file"),
+         "proof_status": txn.get("proof_status"), **expected_proof},
+        {"$set": patch},
     )
     if not res.matched_count:
-        raise HTTPException(404, "Transaction not found")
+        raise HTTPException(409, "Transaction changed during review; refresh before trying again")
     return {"ok": True, "merchant_verification_status": status_val}

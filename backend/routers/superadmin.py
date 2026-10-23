@@ -5,20 +5,21 @@ Admin can view platform-wide KPIs, manage users, companies, and tweak
 subscription plans / trial status.
 """
 from typing import Optional
+import math
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from core.db import db
-from core.security import get_current_user, now_iso
+from core.security import get_current_user, now_iso, PUBLIC_USER_PROJECTION
 
 
 router = APIRouter(tags=["superadmin"], prefix="/superadmin")
 
 
 async def require_super_admin(user=Depends(get_current_user)):
-    if not user.get("is_super_admin"):
+    if user.get("is_super_admin") is not True:
         raise HTTPException(403, "Super admin access required")
     return user
 
@@ -27,9 +28,9 @@ async def require_super_admin(user=Depends(get_current_user)):
 
 @router.get("/stats")
 async def stats(_=Depends(require_super_admin)):
-    users_total = await db.users.count_documents({})
-    users_individual = await db.users.count_documents({"user_type": {"$ne": "corporate"}})
-    users_corporate = await db.users.count_documents({"user_type": "corporate"})
+    users_total = await db.users.count_documents({"is_deleted": {"$ne": True}})
+    users_individual = await db.users.count_documents({"user_type": {"$ne": "corporate"}, "is_deleted": {"$ne": True}})
+    users_corporate = await db.users.count_documents({"user_type": "corporate", "is_deleted": {"$ne": True}})
     companies_total = await db.companies.count_documents({})
     expenses_total = await db.expenses.count_documents({})
     bills_total = await db.expenses.count_documents({"bill_generated": True})
@@ -48,7 +49,7 @@ async def stats(_=Depends(require_super_admin)):
     # Last 7 days new users
     from datetime import timedelta
     seven_days_ago = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat()
-    new_users_7d = await db.users.count_documents({"created_at": {"$gte": seven_days_ago}})
+    new_users_7d = await db.users.count_documents({"created_at": {"$gte": seven_days_ago}, "is_deleted": {"$ne": True}})
 
     return {
         "users": {
@@ -149,7 +150,7 @@ async def list_users(
     limit: int = 100,
     _=Depends(require_super_admin),
 ):
-    query = {}
+    query = {"is_deleted": {"$ne": True}}
     if q:
         query["$or"] = [
             {"email": {"$regex": q, "$options": "i"}},
@@ -162,7 +163,7 @@ async def list_users(
         else:
             query["user_type"] = {"$ne": "corporate"}
     cursor = db.users.find(
-        query, {"_id": 0, "password": 0, "wallet_pin_hash": 0}
+        query, PUBLIC_USER_PROJECTION
     ).sort("created_at", -1).limit(int(limit))
     users = []
     async for u in cursor:
@@ -180,10 +181,10 @@ async def credit_user_wallet(uid: str, body: WalletAdjust, admin=Depends(require
     target = await db.users.find_one({"id": uid})
     if not target:
         raise HTTPException(404, "User not found")
-    if body.amount <= 0:
+    if not math.isfinite(body.amount) or body.amount <= 0:
         raise HTTPException(400, "Amount must be positive")
-    new_bal = round(float(target.get("wallet_balance", 0.0)) + body.amount, 2)
-    await db.users.update_one({"id": uid}, {"$set": {"wallet_balance": new_bal}})
+    changed = await db.users.find_one_and_update({"id": uid}, {"$inc": {"wallet_balance": round(body.amount, 2)}}, return_document=True)
+    new_bal = round(float(changed.get("wallet_balance", 0)), 2)
     import uuid as _uuid
     await db.wallet_txns.insert_one({
         "id": str(_uuid.uuid4()), "user_id": uid, "type": "credit",
@@ -215,22 +216,22 @@ async def delete_user(uid: str, _=Depends(require_super_admin)):
         raise HTTPException(404, "User not found")
     if target.get("is_super_admin"):
         raise HTTPException(400, "Cannot delete a super admin")
-    await db.expenses.delete_many({"user_id": uid})
-    await db.wallet_txns.delete_many({"user_id": uid})
-    await db.reports.delete_many({"user_id": uid})
-    await db.users.delete_one({"id": uid})
-    return {"ok": True}
+    from services.account_deletion import erase_account
+    try:
+        return await erase_account(uid, database=db)
+    except Exception:
+        raise HTTPException(503, "The account is disabled. Deletion cleanup is pending and will be retried automatically.")
 
 
 # ---------- Companies ----------
 
 @router.get("/companies")
 async def list_companies(_=Depends(require_super_admin)):
-    cursor = db.companies.find({}, {"_id": 0}).sort("created_at", -1)
+    cursor = db.companies.find({}, {"_id": 0, "wallet_fee_debits": 0}).sort("created_at", -1)
     companies = []
     async for c in cursor:
         emp_count = await db.users.count_documents({
-            "company_id": c["id"], "role": {"$in": ["employee", "invited"]}
+            "company_id": c["id"], "role": {"$in": ["employee", "invited"]}, "is_deleted": {"$ne": True}
         })
         c["employee_count"] = emp_count
         companies.append(c)
@@ -242,6 +243,8 @@ class CompanyPatch(BaseModel):
     subscription_status: Optional[str] = None  # trial | active | suspended | cancelled
     employee_limit: Optional[int] = None
     trial_ends_at: Optional[str] = None  # ISO date
+    ios_access_enabled: Optional[bool] = None
+    ios_access_expires_at: Optional[str] = None
 
 
 @router.put("/companies/{cid}")
@@ -250,9 +253,19 @@ async def update_company(cid: str, body: CompanyPatch, _=Depends(require_super_a
     if not company:
         raise HTTPException(404, "Company not found")
     patch = {k: v for k, v in body.model_dump(exclude_unset=True).items() if v is not None}
+    if patch.get("ios_access_enabled") is True:
+        expiry = patch.get("ios_access_expires_at", company.get("ios_access_expires_at"))
+        try:
+            until = datetime.fromisoformat(str(expiry).replace("Z", "+00:00"))
+            if until.tzinfo is None:
+                until = until.replace(tzinfo=timezone.utc)
+            if until <= datetime.now(timezone.utc):
+                raise ValueError("Expired")
+        except (ValueError, TypeError):
+            raise HTTPException(400, "Set a future iOS access expiry before approving an organization.")
     if patch:
         await db.companies.update_one({"id": cid}, {"$set": patch})
-    fresh = await db.companies.find_one({"id": cid}, {"_id": 0})
+    fresh = await db.companies.find_one({"id": cid}, {"_id": 0, "wallet_fee_debits": 0})
     return fresh
 
 
@@ -266,10 +279,10 @@ async def credit_company_wallet(cid: str, body: CompanyWalletCredit, admin=Depen
     company = await db.companies.find_one({"id": cid})
     if not company:
         raise HTTPException(404, "Company not found")
-    if body.amount <= 0:
+    if not math.isfinite(body.amount) or body.amount <= 0:
         raise HTTPException(400, "Amount must be positive")
-    new_bal = round(float(company.get("wallet_balance", 0.0)) + body.amount, 2)
-    await db.companies.update_one({"id": cid}, {"$set": {"wallet_balance": new_bal}})
+    changed = await db.companies.find_one_and_update({"id": cid}, {"$inc": {"wallet_balance": round(body.amount, 2)}}, return_document=True)
+    new_bal = round(float(changed.get("wallet_balance", 0)), 2)
     import uuid as _uuid
     await db.wallet_txns.insert_one({
         "id": str(_uuid.uuid4()), "company_id": cid, "user_id": admin["id"],

@@ -1,0 +1,1894 @@
+{
+  "revision": 3,
+  "date": "2026-10-23",
+  "project": "bill4pe-main",
+  "baseline": "Earlier delivered Apple IAP source ZIP (revision 2)",
+  "verified": {
+    "backend_tests": 254,
+    "ios_frontend_tests": 51,
+    "web_frontend_tests": 36,
+    "production_react_builds": "passed; iOS has existing dependency source-map warnings",
+    "signed_ipa_or_live_device_provider_test": false
+  },
+  "excluded": [
+    "generated dependencies/builds/caches",
+    "private environment/signing files",
+    "historical internal reports/memory",
+    "this manifest from its own hash list"
+  ],
+  "removed": [],
+  "files": [
+    {
+      "path": ".gitignore",
+      "status": "unchanged",
+      "bytes": 1875,
+      "sha256": "c3056346f4a615c7ad860b2800d6d0238c4b20f3b207d148980a6645f3d73858"
+    },
+    {
+      "path": "APPLE_SETUP_GUIDE.md",
+      "status": "modified",
+      "bytes": 30349,
+      "sha256": "890fdffd5874b6d991e369c309a3f35ef019abbab72221a79f95c16a1000c487"
+    },
+    {
+      "path": "APPLE_VERIFICATION.md",
+      "status": "modified",
+      "bytes": 5553,
+      "sha256": "49008148dc842a4a579639f6d36f5acb0b3426afc361ad141b50da100ca460ef"
+    },
+    {
+      "path": "DEPLOY_COMPATIBILITY.md",
+      "status": "added",
+      "bytes": 14418,
+      "sha256": "e4835d28efe1c3260de155df371d477212f3d9165b30adf49828717ee10bb4ba"
+    },
+    {
+      "path": "DEPLOY_WEB_BACKEND_2026-09-10.md",
+      "status": "unchanged",
+      "bytes": 3476,
+      "sha256": "ad928379ef4328fccddf6be0d0fe0fd86adf8b02df6570bc24a95e36f9b268f3"
+    },
+    {
+      "path": "LOCAL_SETUP.md",
+      "status": "modified",
+      "bytes": 10481,
+      "sha256": "3ca639a417656d32f6e601e45e282eb98ef68fc6a532b69f7e6ff507d1284ebc"
+    },
+    {
+      "path": "MOBILE_RELEASE_NOTES_SEP_2026.md",
+      "status": "unchanged",
+      "bytes": 1102,
+      "sha256": "0e28b8dc45d658766e51c74336b9be324c49110821a75457cea432da8681e471"
+    },
+    {
+      "path": "MONGODB_PAYMENT_PROOF_STORAGE.md",
+      "status": "unchanged",
+      "bytes": 1207,
+      "sha256": "b86366e7053bb7357dc2c4b3e1926a69e8e6acbe2252da57caaa4bd96541a3c2"
+    },
+    {
+      "path": "README.md",
+      "status": "unchanged",
+      "bytes": 29,
+      "sha256": "4d98a881426d611841978ecdc7192d83446a2191081b08776b94c39019ccda1f"
+    },
+    {
+      "path": "README_APPLE_IAP.md",
+      "status": "modified",
+      "bytes": 1550,
+      "sha256": "993ea5a639288ed0eefd0c4514ad6a79f40a99f9c76ee5465e684fc9580e6bdb"
+    },
+    {
+      "path": "REVISION_2_CHANGES.md",
+      "status": "modified",
+      "bytes": 4003,
+      "sha256": "ec225b0ad1d87b05da7d22a52f2036456f7f964e466c020fb36096aebefff7d0"
+    },
+    {
+      "path": "REVISION_3_CHANGES.md",
+      "status": "added",
+      "bytes": 2494,
+      "sha256": "95ad2ab6598b09986b5b728443010213ab6712c64ec79421a12bdf09481b95bd"
+    },
+    {
+      "path": "START_HERE.md",
+      "status": "modified",
+      "bytes": 761,
+      "sha256": "79a2b77ddde8a90bcd8b4f4c1743ad75d8b705f7c3d3d4868a9cbfa9d5351a4f"
+    },
+    {
+      "path": "START_HERE_MOBILE.md",
+      "status": "unchanged",
+      "bytes": 1051,
+      "sha256": "de7d3950657552b9103bc542b6671cd14268f14dd141450497a4a9d3a954497b"
+    },
+    {
+      "path": "UPDATE_NOTES_SEP_2026.md",
+      "status": "unchanged",
+      "bytes": 2393,
+      "sha256": "6934dd900e5e54e300845741fca6746bf81ae4d22f1c81be9e855f4cbfc5764b"
+    },
+    {
+      "path": "WEB_BACKEND_CLIENT_FIXES_2026-09-10.md",
+      "status": "unchanged",
+      "bytes": 2449,
+      "sha256": "6dc62d9f7f80854638ed51437ec43ea2d6ad507bc5d0540b0f5d2a6c940612f0"
+    },
+    {
+      "path": "auth_testing.md",
+      "status": "unchanged",
+      "bytes": 2530,
+      "sha256": "7ba2ec633c6e3218a936464ffb5df4c1b3f9ac91ef01eef7955362cd53874498"
+    },
+    {
+      "path": "backend/.env.apple-iap.example",
+      "status": "unchanged",
+      "bytes": 1323,
+      "sha256": "190159acdf6f4ff45cbacef65022dc6eaab845de75c8fee1df03772e0a0dde26"
+    },
+    {
+      "path": "backend/.env.production.example",
+      "status": "modified",
+      "bytes": 1374,
+      "sha256": "6a2fc2d0225e02291527004088c4dceea5ab4af7f8ff72804f416193fa186572"
+    },
+    {
+      "path": "backend/.gitignore",
+      "status": "unchanged",
+      "bytes": 122,
+      "sha256": "f188dd2540aa553f0fd750579abdc0994feede7cca857ba9151701d4b6b9e532"
+    },
+    {
+      "path": "backend/assets/FreeSans.ttf",
+      "status": "unchanged",
+      "bytes": 841088,
+      "sha256": "0b602f2825b30f9faa772c2ca25b1ce05b6255c9bf02dd8ca088ae51f9f737bb"
+    },
+    {
+      "path": "backend/assets/FreeSansBold.ttf",
+      "status": "unchanged",
+      "bytes": 270264,
+      "sha256": "e8b93173d6d8214fb74a068663d3721fdca612bbf3f98973dddb7067b131a0cf"
+    },
+    {
+      "path": "backend/assets/logo_transparent.png",
+      "status": "unchanged",
+      "bytes": 220124,
+      "sha256": "9a05d3e049d9433383ccd13a3abc8d0495e50df0de53a362ac445ae52e77453a"
+    },
+    {
+      "path": "backend/assets/logo_wordmark.png",
+      "status": "unchanged",
+      "bytes": 147832,
+      "sha256": "d1c4f6c4a54ca8b14959ce27208ddd76123c18982b33f5c1388d1cfff40a6446"
+    },
+    {
+      "path": "backend/certs/apple/AppleRootCA-G2.cer",
+      "status": "unchanged",
+      "bytes": 1430,
+      "sha256": "c2b9b042dd57830e7d117dac55ac8ae19407d38e41d88f3215bc3a890444a050"
+    },
+    {
+      "path": "backend/certs/apple/AppleRootCA-G3.cer",
+      "status": "unchanged",
+      "bytes": 583,
+      "sha256": "63343abfb89a6a03ebb57e9b3f5fa7be7c4f5c756f3017b3a8c488c3653e9179"
+    },
+    {
+      "path": "backend/certs/apple/README.md",
+      "status": "unchanged",
+      "bytes": 964,
+      "sha256": "81991d5442d4e6050944c30af9d11baf092ffc18bacdc871704f55a3edd5af71"
+    },
+    {
+      "path": "backend/core/__init__.py",
+      "status": "unchanged",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "backend/core/api_contract.py",
+      "status": "added",
+      "bytes": 1010,
+      "sha256": "f267678957ed47635c98b4d5ecced08ccf5f07cbf17878bd8d36abf4438257ee"
+    },
+    {
+      "path": "backend/core/config.py",
+      "status": "unchanged",
+      "bytes": 6092,
+      "sha256": "017cacfbd9d23b070bedc880e65055a449a3774980331654daef0035cdfa0818"
+    },
+    {
+      "path": "backend/core/db.py",
+      "status": "unchanged",
+      "bytes": 216,
+      "sha256": "260a4e5031f8e92451c1f7b8f2dfb63c352ec85d4041c51a0edaec9243134638"
+    },
+    {
+      "path": "backend/core/enums.py",
+      "status": "unchanged",
+      "bytes": 3121,
+      "sha256": "28ddb723290cf015e801e09b847e424c1260b46e01ca6bbeb040f8d99caf3388"
+    },
+    {
+      "path": "backend/core/ios_policy.py",
+      "status": "modified",
+      "bytes": 2857,
+      "sha256": "850e7e264024856a35a57b7a8de62079bc1132f6aa0666966c15dc5adc291d5d"
+    },
+    {
+      "path": "backend/core/logging_filters.py",
+      "status": "added",
+      "bytes": 795,
+      "sha256": "81940176faea2f9fda2a767775b016ea83e5c519d2bc1763c9f669432c3b4edf"
+    },
+    {
+      "path": "backend/core/models.py",
+      "status": "unchanged",
+      "bytes": 4698,
+      "sha256": "304dfa249f2a94834bdf57e1a52b3c2993ffba66801287befdf5ffbdd8ccb07b"
+    },
+    {
+      "path": "backend/core/ratelimit.py",
+      "status": "modified",
+      "bytes": 1919,
+      "sha256": "38203d3b697a95f342a41b1e934d96581cbaf0ef11478502f2690bc970145960"
+    },
+    {
+      "path": "backend/core/security.py",
+      "status": "modified",
+      "bytes": 3739,
+      "sha256": "742b24a9cbe54a935e8784adca5ed5e6079e1e3d748a9981c6535af6b412f326"
+    },
+    {
+      "path": "backend/core/seed.py",
+      "status": "unchanged",
+      "bytes": 1579,
+      "sha256": "e61e0edc188b4176befe734baa9f237c56c24246a94be07a6c33c4cc791f6b68"
+    },
+    {
+      "path": "backend/pytest.ini",
+      "status": "unchanged",
+      "bytes": 646,
+      "sha256": "6cb1fc884360a028c18965b664932f7caef56074ed2db617ae356876521b15b3"
+    },
+    {
+      "path": "backend/requirements-dev.txt",
+      "status": "unchanged",
+      "bytes": 118,
+      "sha256": "86c38305bb402677dda11bf7bb8e8cc643e9eb4e55deb90f872bd269ed75a217"
+    },
+    {
+      "path": "backend/requirements.txt",
+      "status": "unchanged",
+      "bytes": 448,
+      "sha256": "acb920df3b1cef725fb50cf149b59371610cca047fb18caf36d6da197fa40f73"
+    },
+    {
+      "path": "backend/routers/__init__.py",
+      "status": "unchanged",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "backend/routers/admin_payments.py",
+      "status": "unchanged",
+      "bytes": 6193,
+      "sha256": "a1da15c4fdca491903f7c7c3b91937fad601b015308aa855985c321662b7625d"
+    },
+    {
+      "path": "backend/routers/ai.py",
+      "status": "unchanged",
+      "bytes": 18129,
+      "sha256": "31959fa94b05f9caf8dd162cc87d2870ed0d6397653700fcbd5a1acabe667cd7"
+    },
+    {
+      "path": "backend/routers/apple_iap.py",
+      "status": "unchanged",
+      "bytes": 1480,
+      "sha256": "93530f97b73ceeba07b8a41401edb7009996b67351d13550d288396088ee3453"
+    },
+    {
+      "path": "backend/routers/auth.py",
+      "status": "modified",
+      "bytes": 11389,
+      "sha256": "d68b79ae266669af21f9159436261e26be3c5ce62fe4aeb0b333db0e130c6283"
+    },
+    {
+      "path": "backend/routers/bills.py",
+      "status": "modified",
+      "bytes": 13196,
+      "sha256": "81cd5f876d97fcd403347a679866adf3b50b00c4fc3091ec018a79a8c35fbb13"
+    },
+    {
+      "path": "backend/routers/company.py",
+      "status": "modified",
+      "bytes": 17181,
+      "sha256": "46039edd08a5817093347e5ab91a714ea3256c8a9e16ff3070e4292a29ca70ff"
+    },
+    {
+      "path": "backend/routers/contact.py",
+      "status": "unchanged",
+      "bytes": 3460,
+      "sha256": "03cdfb2755a85337d0b265a7319300f8c87f209cd08b7b1a2493880050a07f11"
+    },
+    {
+      "path": "backend/routers/expenses.py",
+      "status": "modified",
+      "bytes": 7596,
+      "sha256": "1255d1e53e2792e30d0914d1242861d89ad9ff86f7f16e790b07251cab99e8b7"
+    },
+    {
+      "path": "backend/routers/favourites.py",
+      "status": "unchanged",
+      "bytes": 2683,
+      "sha256": "e6927af2c36ee2ba03bf00250b22d4692a5d0c1a5a9191049741cc2753f8a4cb"
+    },
+    {
+      "path": "backend/routers/health.py",
+      "status": "modified",
+      "bytes": 1520,
+      "sha256": "ea6db9ea94060b525d0da4a795805e807ee52e2439645d9424abe13606df7b47"
+    },
+    {
+      "path": "backend/routers/manual_pay.py",
+      "status": "unchanged",
+      "bytes": 14396,
+      "sha256": "9ba60d26e907ee529802bcca6a9b2515d0dfd4b8de2508492d60113adae65b11"
+    },
+    {
+      "path": "backend/routers/payments.py",
+      "status": "unchanged",
+      "bytes": 9034,
+      "sha256": "cc428e067ced806f7a2be992c26a2ea3a56e58f19d49588aa34ea77fa18a9b01"
+    },
+    {
+      "path": "backend/routers/privacy.py",
+      "status": "unchanged",
+      "bytes": 824,
+      "sha256": "e182e40fb9bb652f34fad05edc891b52608748440538b5737e9a5daf34e756ed"
+    },
+    {
+      "path": "backend/routers/referrals.py",
+      "status": "unchanged",
+      "bytes": 1688,
+      "sha256": "7fab561e53d9e4711b2eb5fdaee1ee3540cb1ddf51b4a6d15403a07156e3bcd8"
+    },
+    {
+      "path": "backend/routers/reports.py",
+      "status": "modified",
+      "bytes": 3098,
+      "sha256": "b87e3eded70ebc0d0cbed908af1d2b5d28b29447cc58074d90f4e748abb95d44"
+    },
+    {
+      "path": "backend/routers/superadmin.py",
+      "status": "unchanged",
+      "bytes": 11456,
+      "sha256": "b75076e78f2f513cd582bad43ff922553f42fdc843553db18a71594590af5a22"
+    },
+    {
+      "path": "backend/routers/verify.py",
+      "status": "unchanged",
+      "bytes": 1860,
+      "sha256": "eb10fda0bb82b8cc1ecc4339cf7a46930c88a248f9e4d6f8b0a3c5c7ad7752a1"
+    },
+    {
+      "path": "backend/routers/wallet.py",
+      "status": "unchanged",
+      "bytes": 4887,
+      "sha256": "dba7d14cc6de72d1cb3a8e5235598d615771ce7619ed4ed90251748b95f060b7"
+    },
+    {
+      "path": "backend/routers/webhooks.py",
+      "status": "unchanged",
+      "bytes": 9167,
+      "sha256": "a0b5bf8722c83c8d2e95fa1ef13325ab084fb007283880391b14b07e957c6cac"
+    },
+    {
+      "path": "backend/scripts/check_apple_iap.py",
+      "status": "unchanged",
+      "bytes": 9528,
+      "sha256": "212846eeaf9bb4e088fe4c19e99b87138f206a310c21e13d129b2b71ad0da15e"
+    },
+    {
+      "path": "backend/scripts/check_release.py",
+      "status": "unchanged",
+      "bytes": 3579,
+      "sha256": "3388de1a8c0bbc884fce0c2d59831189672e9b7031de4870298866f389ac11d4"
+    },
+    {
+      "path": "backend/scripts/check_upgrade.py",
+      "status": "added",
+      "bytes": 5918,
+      "sha256": "c8044ed667a7eb891c0a6d5dd7c539f6e68fce4cae2134ed16c1738f56c9fd61"
+    },
+    {
+      "path": "backend/scripts/init_local_env.py",
+      "status": "modified",
+      "bytes": 1506,
+      "sha256": "cd03107aee00c9a3a0c53302e47b382fac49a31dd0900d4c1711c030544c1a97"
+    },
+    {
+      "path": "backend/server.py",
+      "status": "modified",
+      "bytes": 8372,
+      "sha256": "464af64600db002aff3a243dc55213ff617c1321681430e77071d87e7a1bfd4b"
+    },
+    {
+      "path": "backend/services/__init__.py",
+      "status": "unchanged",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "backend/services/account_deletion.py",
+      "status": "unchanged",
+      "bytes": 11218,
+      "sha256": "23b09789a8c29ef7e1a4581f98b1c06a523f47e7e5701701aa8bd09cb00e575d"
+    },
+    {
+      "path": "backend/services/app_settings.py",
+      "status": "unchanged",
+      "bytes": 2841,
+      "sha256": "1d0def7041a9a889675bbe293d6cb32acc3e522656d94bbab32ce02d8847a8d5"
+    },
+    {
+      "path": "backend/services/apple_iap.py",
+      "status": "unchanged",
+      "bytes": 23003,
+      "sha256": "a509002fb55fb7cd44923e5bffbc5632f694673b2cabe3421ff6960ad6592c7a"
+    },
+    {
+      "path": "backend/services/audio.py",
+      "status": "unchanged",
+      "bytes": 1523,
+      "sha256": "c6f4e553fb5f3a89734128fec8e1515a39039e6277df91c0560238745affa744"
+    },
+    {
+      "path": "backend/services/billing_service.py",
+      "status": "unchanged",
+      "bytes": 8433,
+      "sha256": "63e299e7961ac08ebfcf0932acac5b926a9f151e3b91bf9eec3fd0b1b78bce91"
+    },
+    {
+      "path": "backend/services/document_auth.py",
+      "status": "added",
+      "bytes": 3550,
+      "sha256": "e4591bab969134f8706255aeb4ae29fdc276f67d41935d5b7ff138668a476884"
+    },
+    {
+      "path": "backend/services/email.py",
+      "status": "unchanged",
+      "bytes": 8195,
+      "sha256": "6c7dbd6df7151635e58a4d194d012476fbf194c262a78e511efe05e78bc89349"
+    },
+    {
+      "path": "backend/services/invoice_sharing.py",
+      "status": "unchanged",
+      "bytes": 3842,
+      "sha256": "638a5298bc5052242657e0953ffd9a3d8684b23614f30055f69a33040ada2b59"
+    },
+    {
+      "path": "backend/services/llm.py",
+      "status": "unchanged",
+      "bytes": 6039,
+      "sha256": "7a74aa8f8a2ea238d6ffc41727df9faa3729054f83c62e7c2675d16e3deeb39a"
+    },
+    {
+      "path": "backend/services/manual_flow_service.py",
+      "status": "modified",
+      "bytes": 48555,
+      "sha256": "a88e3592d15292bdeaf6380a39a9340fa69322f5b91eb6585ff04e26706c4ddc"
+    },
+    {
+      "path": "backend/services/otp.py",
+      "status": "unchanged",
+      "bytes": 6923,
+      "sha256": "c0ab5a24c88cb01326a2ffa6c6c63b55368323d1fb01ea5d46ff3e8254f481eb"
+    },
+    {
+      "path": "backend/services/payment_proof_storage.py",
+      "status": "unchanged",
+      "bytes": 6196,
+      "sha256": "70c1b5dab95659e521de7693a5b3688c7570892b4b5f38a3923504f2110ab555"
+    },
+    {
+      "path": "backend/services/payment_service.py",
+      "status": "unchanged",
+      "bytes": 28755,
+      "sha256": "ba49632f2d6f3ff41b74b6b3170f792ea13390552914cb42b6654bceb9dac6b6"
+    },
+    {
+      "path": "backend/services/payout_service.py",
+      "status": "unchanged",
+      "bytes": 10735,
+      "sha256": "27c1de36fabeeb6f4a8e6efe76222bcddecf6b015d8f57f120969e7932ef4322"
+    },
+    {
+      "path": "backend/services/pdf.py",
+      "status": "unchanged",
+      "bytes": 26791,
+      "sha256": "cf603ebe607de76615cd8729e10b5c8d9dd842b91922c2c39c35dca57c6177c0"
+    },
+    {
+      "path": "backend/services/privacy_consent.py",
+      "status": "modified",
+      "bytes": 7013,
+      "sha256": "997a2004e7cf1e1cabfb95e8999f33b87ee8119e77b3eb4e20aaaa136a0989ad"
+    },
+    {
+      "path": "backend/services/prompts.py",
+      "status": "unchanged",
+      "bytes": 14292,
+      "sha256": "3c320eb4a1dfc2cbb3c1669311706596c7e850a69ab3fdb43ab616225772da48"
+    },
+    {
+      "path": "backend/services/razorpay_service.py",
+      "status": "unchanged",
+      "bytes": 5437,
+      "sha256": "174e86719e076b7aaec8ca8770fa50840239cf36f1d2dd363d6aca7070dd843d"
+    },
+    {
+      "path": "backend/services/razorpayx_service.py",
+      "status": "unchanged",
+      "bytes": 4819,
+      "sha256": "fe5334d3ffb3c0fc00e2893b36a51151f419c209b66996ba82f44c0dc83e76ec"
+    },
+    {
+      "path": "backend/services/receipt_verify.py",
+      "status": "unchanged",
+      "bytes": 11358,
+      "sha256": "afd31e145f2cf2cfc3badbd6267dd749983f247a059bd25577cb7fcfc9cc5136"
+    },
+    {
+      "path": "backend/services/referrals.py",
+      "status": "unchanged",
+      "bytes": 2725,
+      "sha256": "946e954b32548b99d68f6576e74f6236074ad800df63e8fce1c0c6ffe1c4ccd7"
+    },
+    {
+      "path": "backend/services/settlement_service.py",
+      "status": "unchanged",
+      "bytes": 6060,
+      "sha256": "c976c1299cf4f33d76a49d21ccbd57acacb79fc6500696e7f69ae5c3ca3dbdd1"
+    },
+    {
+      "path": "backend/services/wallet_debits.py",
+      "status": "unchanged",
+      "bytes": 8845,
+      "sha256": "6c48e8e3d303e0305541a9855fd7746c93ba8fc270a8284e3bda9839d6320061"
+    },
+    {
+      "path": "backend/tests/backend_test.py",
+      "status": "unchanged",
+      "bytes": 4939,
+      "sha256": "7ebc17087a3e2195e0ec301f88d8d4b3ceb5ab8b42da9d6a44336ddb3f3c42ac"
+    },
+    {
+      "path": "backend/tests/cleanup_test_data.py",
+      "status": "unchanged",
+      "bytes": 900,
+      "sha256": "a5170f23eb356b065f2c86eab701f26001d186393ccda318db1c587598f11a18"
+    },
+    {
+      "path": "backend/tests/make_fe_accounts.py",
+      "status": "unchanged",
+      "bytes": 2535,
+      "sha256": "cc38bfd25c0a6db26cd9758aaacdc4b91b03f4bdaee8daee6ab479542ed7ea15"
+    },
+    {
+      "path": "backend/tests/probe_iter26.py",
+      "status": "unchanged",
+      "bytes": 2234,
+      "sha256": "3bd3493678a9772b9b7fef837111b719e46bd75a33f6ff86d3c3b6a1d4ef244c"
+    },
+    {
+      "path": "backend/tests/probe_iter26_negative.py",
+      "status": "unchanged",
+      "bytes": 1262,
+      "sha256": "dd5784bf7e4602e099dadaa9dfc475fa6d9fe1414a1e4310ee5ebb4151e7ae29"
+    },
+    {
+      "path": "backend/tests/test_access_log_privacy.py",
+      "status": "added",
+      "bytes": 1263,
+      "sha256": "5ad1038d0b7670eed9a4ee644f0969f57feeae83f4fcffc9cb941acdfc898514"
+    },
+    {
+      "path": "backend/tests/test_account_deletion.py",
+      "status": "unchanged",
+      "bytes": 14358,
+      "sha256": "a93e9a4596cf48bd5c9a18c49264ceaf98e3f5a7e4fe02c5db83ac71d124c6e7"
+    },
+    {
+      "path": "backend/tests/test_api_contracts.py",
+      "status": "added",
+      "bytes": 8859,
+      "sha256": "987f9ebcd4253df08f9fa2720a9f796f76b0ecfa9bf6b731dfae66f7796ffec8"
+    },
+    {
+      "path": "backend/tests/test_apple_iap.py",
+      "status": "unchanged",
+      "bytes": 21128,
+      "sha256": "20465fa79b263d171819404c0f35cdd96d559d88701550c714197b7284b9c403"
+    },
+    {
+      "path": "backend/tests/test_bill4pe_corporate_autobill.py",
+      "status": "unchanged",
+      "bytes": 9064,
+      "sha256": "ed9c2b29725fbcf35b6c8716387efa866c9729b52e0e5d5a14b9b4509b16c3d1"
+    },
+    {
+      "path": "backend/tests/test_bill4pe_deploy_iter4.py",
+      "status": "unchanged",
+      "bytes": 8653,
+      "sha256": "6cc04c1bb8467a66026dcf03d03d9b65ba80aced8a4894137131dbf6a57969f7"
+    },
+    {
+      "path": "backend/tests/test_bill4pe_iter11.py",
+      "status": "unchanged",
+      "bytes": 9675,
+      "sha256": "e3713625823ad7bc679d7302f4ce8bd9d5355753f23bbc49ed87b912c5f2a875"
+    },
+    {
+      "path": "backend/tests/test_bill4pe_iter13_paynow.py",
+      "status": "unchanged",
+      "bytes": 4619,
+      "sha256": "47fdb8bf46fb98cc4b8a71cbf0ff685d860f11fa9bfd3e33de80e323ac6fdf36"
+    },
+    {
+      "path": "backend/tests/test_bill4pe_payments_iter5.py",
+      "status": "unchanged",
+      "bytes": 18414,
+      "sha256": "3dc891646652d0ea36a4fde1dfca84fd1825c688fce7151fac12d3b8f50018c1"
+    },
+    {
+      "path": "backend/tests/test_document_compatibility.py",
+      "status": "added",
+      "bytes": 8109,
+      "sha256": "8cfcb9d9a76f0b7e60d63c0730fc6f780c62771d8ca3c6beb5c3e868a53e80e4"
+    },
+    {
+      "path": "backend/tests/test_fee_receipt_approval.py",
+      "status": "unchanged",
+      "bytes": 7908,
+      "sha256": "4e489919c738340cbd7ab9ebb7ced2ec6a80feb3fabac1090a9ebdb3b422dcad"
+    },
+    {
+      "path": "backend/tests/test_invoice_sharing.py",
+      "status": "modified",
+      "bytes": 7617,
+      "sha256": "dc9729ae2f84e127e2565eab14ed89ce76aa64d19135db66a05c62c90fd9d685"
+    },
+    {
+      "path": "backend/tests/test_ios_policy.py",
+      "status": "unchanged",
+      "bytes": 5714,
+      "sha256": "6de89dd05a7f2193cffc2a0e6c45a2f2684e9d4ab7ef553d40cb542d5fe38f69"
+    },
+    {
+      "path": "backend/tests/test_iter16_deploy.py",
+      "status": "unchanged",
+      "bytes": 7721,
+      "sha256": "a819cc898240dcceba9e57bfadf79561c1c5b6f017fa188751a29b693e75b88e"
+    },
+    {
+      "path": "backend/tests/test_iter17_single_scan.py",
+      "status": "unchanged",
+      "bytes": 5795,
+      "sha256": "e4986c8a53f059649a91760fb6b89cbf98888d8309098abca861f6bf7ce99847"
+    },
+    {
+      "path": "backend/tests/test_iter18_utr_extract.py",
+      "status": "unchanged",
+      "bytes": 5429,
+      "sha256": "063a8e32442b0df43dfb097a4257e6265d924dc48bac8c0ae82fe395513258ae"
+    },
+    {
+      "path": "backend/tests/test_iter19_corporate_e2e.py",
+      "status": "unchanged",
+      "bytes": 15505,
+      "sha256": "e1b451683ff0aeeb0112fc6ee95cb098c37cbd01b73418dd1ba8711a6a0fc35b"
+    },
+    {
+      "path": "backend/tests/test_iter20_fixes.py",
+      "status": "unchanged",
+      "bytes": 6274,
+      "sha256": "d7709f5466e75195f7dd845d9171c7142e15e8d3fa356c902bed95490c70f667"
+    },
+    {
+      "path": "backend/tests/test_iter21_bill_fee_rates.py",
+      "status": "unchanged",
+      "bytes": 15427,
+      "sha256": "55e0e08eee68cd8cf5cf7f0b1d224770a094fddebde3a2ee8fee01d67b266ae9"
+    },
+    {
+      "path": "backend/tests/test_iter22_manual_flow_fee.py",
+      "status": "unchanged",
+      "bytes": 15739,
+      "sha256": "cbbb9473d52e2a8e025dba16aa7e4d0d83cbe3563cdc353515154d9ae6654f9d"
+    },
+    {
+      "path": "backend/tests/test_iter23_corporate_free.py",
+      "status": "unchanged",
+      "bytes": 13672,
+      "sha256": "5c5ba4f807811cb78a8ef9af016af90bebb06bd53913187c2b022a1974d418d6"
+    },
+    {
+      "path": "backend/tests/test_iter24_corp_employee_manual_free.py",
+      "status": "unchanged",
+      "bytes": 10692,
+      "sha256": "ee14378bc744486048bb10b5f91167b100b6fc472033d34dbc43a855922732c3"
+    },
+    {
+      "path": "backend/tests/test_iter25_pdf_convenience_fee.py",
+      "status": "unchanged",
+      "bytes": 7938,
+      "sha256": "b4e44979d12588d6a45a399a44ebcd73afdb2c1847cc19a7491ada1d498a3e54"
+    },
+    {
+      "path": "backend/tests/test_iter25_pdf_unit_style.py",
+      "status": "unchanged",
+      "bytes": 1778,
+      "sha256": "04680b4b43d198e414d797308604685f37cb4597a424606f752e7c4f0126a3cb"
+    },
+    {
+      "path": "backend/tests/test_iter26_staging_hardening.py",
+      "status": "unchanged",
+      "bytes": 25036,
+      "sha256": "93dda42f384dbf4244eda6bc317b8413b7b1c5a1ad3859a6e880298c05491081"
+    },
+    {
+      "path": "backend/tests/test_iter27_receipt_verify.py",
+      "status": "unchanged",
+      "bytes": 6974,
+      "sha256": "d6b192dd390017e594679366688041ee133beb7f26c3d410a898618ee0f4bf85"
+    },
+    {
+      "path": "backend/tests/test_iter28_discard_restart.py",
+      "status": "unchanged",
+      "bytes": 7516,
+      "sha256": "cb76d3066c39d27eb82ab4152ad892ac3629e40877b6ade1fe2105946c3e6376"
+    },
+    {
+      "path": "backend/tests/test_iter29_receipt_first.py",
+      "status": "unchanged",
+      "bytes": 7756,
+      "sha256": "1ec19ba03433fc9c6d784650ed1369a353c94a112f9424f760faeed42aa3c650"
+    },
+    {
+      "path": "backend/tests/test_iter30_wallet_location_pdf.py",
+      "status": "unchanged",
+      "bytes": 472,
+      "sha256": "b2a3879bffaaa7964459d247e54604286bf1e6225159d253a561dd261a58a2c3"
+    },
+    {
+      "path": "backend/tests/test_legacy_privacy_contract.py",
+      "status": "added",
+      "bytes": 8995,
+      "sha256": "cd98a0ff4490bb5b79c684070a7d6dd535e8f82471e3f26cbc56c1d09c4fb264"
+    },
+    {
+      "path": "backend/tests/test_manual_double_scan_iter14.py",
+      "status": "unchanged",
+      "bytes": 18062,
+      "sha256": "639e69238e0c01e5e55b614cb9260ebe9f05dd39f8c67817e9194cb7e4104cb7"
+    },
+    {
+      "path": "backend/tests/test_manual_ds_concurrency.py",
+      "status": "unchanged",
+      "bytes": 2345,
+      "sha256": "028d90a57e2db211671b35fc9af8246039343b5727b0f68442667650d09fdfe0"
+    },
+    {
+      "path": "backend/tests/test_manual_ds_pdf_and_payout.py",
+      "status": "unchanged",
+      "bytes": 2718,
+      "sha256": "9023018870176812a1c6398b0162fe1c4bcb2f6f89db2ce5c47fec8d7c6f3dda"
+    },
+    {
+      "path": "backend/tests/test_manual_pay_tenant_scope.py",
+      "status": "unchanged",
+      "bytes": 15973,
+      "sha256": "ca1b79c7fc2885ce81842a01ea848192eb602dd000241f1851503da12815a38b"
+    },
+    {
+      "path": "backend/tests/test_otp_production_policy.py",
+      "status": "unchanged",
+      "bytes": 9496,
+      "sha256": "02195597aeb895fc6210bcd3626ddc6e0a7151e911fd79b2314ce1cd466ff0a2"
+    },
+    {
+      "path": "backend/tests/test_privacy_consent.py",
+      "status": "unchanged",
+      "bytes": 15733,
+      "sha256": "0d32c6e49c27a6eedffed158e89f03b1ba7d17d5a3baa2daee16cace3fd8a8c7"
+    },
+    {
+      "path": "backend/tests/test_release_security.py",
+      "status": "modified",
+      "bytes": 4800,
+      "sha256": "d2db364eb70f91ebacca3e014c1ee47fa6dec2271d27ee47e9797218e70803cc"
+    },
+    {
+      "path": "backend/tests/test_upgrade_preflight.py",
+      "status": "added",
+      "bytes": 3211,
+      "sha256": "3e176cfee3218b213c44aaf8b3f5b2433a708d4fab8f444b2968b9d3728ec41a"
+    },
+    {
+      "path": "backend/tests/test_v2_payments_iter7.py",
+      "status": "unchanged",
+      "bytes": 5943,
+      "sha256": "e9c70f0eefbe024d63eb8147b5389ab289c64c1662c5e369085fb6d71d9652f3"
+    },
+    {
+      "path": "backend/tests/test_wallet_debit_integrity.py",
+      "status": "modified",
+      "bytes": 26270,
+      "sha256": "756a50d7811e5fb4a85dd0cd84fc266cf0fcd22a6d512afbae232d063c4cc444"
+    },
+    {
+      "path": "backend/tests_app/conftest.py",
+      "status": "unchanged",
+      "bytes": 1361,
+      "sha256": "657b9d91c0749d33b4b07cb6dab629770ae2867b5d30b6c6d8686a057c0a1165"
+    },
+    {
+      "path": "backend/tests_app/test_bill4pe.py",
+      "status": "unchanged",
+      "bytes": 12698,
+      "sha256": "510333e9e6e4d84dcdc7da75ee862fba272666e198828fee90dfc84e8f011fab"
+    },
+    {
+      "path": "backend/tests_app/test_bill4pe_v2.py",
+      "status": "unchanged",
+      "bytes": 10416,
+      "sha256": "827ae3161bad091ae61ac34f405ae0346311508388d3d96c8dbe7adf65e5d0dc"
+    },
+    {
+      "path": "backend/tests_app/test_corporate_b2b.py",
+      "status": "unchanged",
+      "bytes": 13276,
+      "sha256": "551ff2e3288019719ecc38e2792b2808379e5104e102bb6dcdc972f9d978f0be"
+    },
+    {
+      "path": "backend/tests_app/test_iter10_upi_ai_regression.py",
+      "status": "unchanged",
+      "bytes": 15413,
+      "sha256": "ca04376ea49a070402024e8f49c185c9294fe223255cc3a76a911e5998959f29"
+    },
+    {
+      "path": "backend/tests_app/test_iter11_gemini_quota_handling.py",
+      "status": "unchanged",
+      "bytes": 8028,
+      "sha256": "193ff179528b98beeaab88da2171d6ad9bdb2cee1684bd9f688e823b885b0fb4"
+    },
+    {
+      "path": "backend/tests_app/test_iter12_bug_fixes.py",
+      "status": "unchanged",
+      "bytes": 6775,
+      "sha256": "d68946b8b96b917ac43c62e2b8ebf7c96ba6b07e688e44e6aba9162d3fa53153"
+    },
+    {
+      "path": "backend/tests_app/test_iter9_billfee_verify.py",
+      "status": "unchanged",
+      "bytes": 6918,
+      "sha256": "6c4021d904224e6c12dfcea008f0c56fa95e0dc272c197667b94b26ef4a0b26f"
+    },
+    {
+      "path": "backend/tests_app/test_p0_regression.py",
+      "status": "unchanged",
+      "bytes": 10780,
+      "sha256": "04d11d577e75809fd0f82bdd8497e8e5d2262fb1ddbb680a1b067e11c64858bd"
+    },
+    {
+      "path": "backend/tests_app/test_refactor_regression.py",
+      "status": "unchanged",
+      "bytes": 13079,
+      "sha256": "f0b59f7adda319d8decabc44aa6c2cd003778138ab56879d45912711ca233af9"
+    },
+    {
+      "path": "backend/tests_app/test_v2_engine.py",
+      "status": "unchanged",
+      "bytes": 11102,
+      "sha256": "2ccb1539729c40106a9fccb2369e5eac634f58bc1307685e11e55d8a64c9da0b"
+    },
+    {
+      "path": "backend/tests_release/pytest.ini",
+      "status": "unchanged",
+      "bytes": 39,
+      "sha256": "398f89eeda7208b8d6dc9f651b39ae9d9969f2ba7cca0f1e9dad43f459d1194e"
+    },
+    {
+      "path": "backend/tests_release/test_bill_email.py",
+      "status": "unchanged",
+      "bytes": 5314,
+      "sha256": "8f020910b977b3fa31d280dcc2544e9e99e33c454b7490499d91ebcb3a5d5793"
+    },
+    {
+      "path": "design_guidelines.json",
+      "status": "unchanged",
+      "bytes": 10771,
+      "sha256": "17176f51e61f350e98ba58806a61e246e29aac41864509be83705c75be58dd3f"
+    },
+    {
+      "path": "frontend/.gitignore",
+      "status": "unchanged",
+      "bytes": 310,
+      "sha256": "d373417ea2a8844e3b7a1515aab123e90fbeb4b7225144d55d243d9f6f04f73a"
+    },
+    {
+      "path": "frontend/MOBILE_BUILD.md",
+      "status": "unchanged",
+      "bytes": 3753,
+      "sha256": "a89120e4d7cf594d4275ce2ecda14faaaebb87eb27c0cf8e31ee8308c3c67003"
+    },
+    {
+      "path": "frontend/README.md",
+      "status": "unchanged",
+      "bytes": 3359,
+      "sha256": "70eafbc7a5fd466aa3213b5a7e1b2a41383cbe5d4e6fc5f4582efc58bdb509d1"
+    },
+    {
+      "path": "frontend/assets/icon.png",
+      "status": "unchanged",
+      "bytes": 657869,
+      "sha256": "66870944f2d64d156f0562b90194ec6e77fa4a48f3d5c53cbef58cc2b1571690"
+    },
+    {
+      "path": "frontend/assets/logo-dark.png",
+      "status": "unchanged",
+      "bytes": 220124,
+      "sha256": "9a05d3e049d9433383ccd13a3abc8d0495e50df0de53a362ac445ae52e77453a"
+    },
+    {
+      "path": "frontend/assets/logo.png",
+      "status": "unchanged",
+      "bytes": 220124,
+      "sha256": "9a05d3e049d9433383ccd13a3abc8d0495e50df0de53a362ac445ae52e77453a"
+    },
+    {
+      "path": "frontend/assets/splash.png",
+      "status": "unchanged",
+      "bytes": 426270,
+      "sha256": "ae947a8922d9328d71f282c0f712bed3d01e33f289ee288b632ec97d58ab33cd"
+    },
+    {
+      "path": "frontend/capacitor.config.json",
+      "status": "unchanged",
+      "bytes": 663,
+      "sha256": "b22d82546b8e57f37a113a6b261f4841c658ba0c8e6dbe2ff8d4bb902a44646e"
+    },
+    {
+      "path": "frontend/components.json",
+      "status": "unchanged",
+      "bytes": 444,
+      "sha256": "73e1334afce0f20f01500532e3b63a7cc36238d8a05addef40c476fadf9dc349"
+    },
+    {
+      "path": "frontend/craco.config.js",
+      "status": "unchanged",
+      "bytes": 4213,
+      "sha256": "017b59fc166482f7725d98e9eaf74064c3ebb5a4079b8388ba40445089799f0f"
+    },
+    {
+      "path": "frontend/icons/icon-128.webp",
+      "status": "unchanged",
+      "bytes": 31317,
+      "sha256": "a2a786dbb100517fe0f9a17f15ed515cfa287f22f59e2054027cfca4e9488eec"
+    },
+    {
+      "path": "frontend/icons/icon-192.webp",
+      "status": "unchanged",
+      "bytes": 65033,
+      "sha256": "5ca006b2f0d5e8aa37350abe79835cfe3818fae8f5f2257585cca211d20116a4"
+    },
+    {
+      "path": "frontend/icons/icon-256.webp",
+      "status": "unchanged",
+      "bytes": 103454,
+      "sha256": "8c40d3561dcc685d57d1907f83839b3504c6ead9737b658b42e51a024624a43a"
+    },
+    {
+      "path": "frontend/icons/icon-48.webp",
+      "status": "unchanged",
+      "bytes": 6038,
+      "sha256": "93a7ca63a0a5fada6890f6232c6bf92b2875f7da5b0a9d3b67bf6c3c349144a9"
+    },
+    {
+      "path": "frontend/icons/icon-512.webp",
+      "status": "unchanged",
+      "bytes": 327055,
+      "sha256": "e4df978248ef76605a273a467c97009088d25617d254632bf338af5c4d4056aa"
+    },
+    {
+      "path": "frontend/icons/icon-72.webp",
+      "status": "unchanged",
+      "bytes": 11745,
+      "sha256": "e6fd4f46e4efd76b76ef9bc36415ddbbfeb942ec3934c1d4ebcef74ccb2b1082"
+    },
+    {
+      "path": "frontend/icons/icon-96.webp",
+      "status": "unchanged",
+      "bytes": 19029,
+      "sha256": "e9b21fb925af3a4bbcbc82ef1465474f69d0fd804d23fb31e802133b47b7f489"
+    },
+    {
+      "path": "frontend/jsconfig.json",
+      "status": "unchanged",
+      "bytes": 116,
+      "sha256": "696e14c6f246163a299d7ce3bd1003d52bc0fd4d97629ca468fbd38e8fe1f72f"
+    },
+    {
+      "path": "frontend/package-lock.json",
+      "status": "unchanged",
+      "bytes": 869280,
+      "sha256": "0d558262a0dcf78465f6ad4d9a6466440ea112adbd3cbb7ee2064b27e8f41d79"
+    },
+    {
+      "path": "frontend/package.json",
+      "status": "unchanged",
+      "bytes": 5781,
+      "sha256": "b1261a7bb6897cef78883cebd402a313bf8cc2cb91fa824a1ff778a13ec2510b"
+    },
+    {
+      "path": "frontend/plugins/health-check/health-endpoints.js",
+      "status": "unchanged",
+      "bytes": 7412,
+      "sha256": "cd02f57c2f5921a7134e8de6e794a0f46ba597c592d17bc614d7250f7023cb03"
+    },
+    {
+      "path": "frontend/plugins/health-check/webpack-health-plugin.js",
+      "status": "unchanged",
+      "bytes": 3141,
+      "sha256": "9dc8e0a6fe52decded5ec55ea9f6864ec4a9bb456aa4e8a8524067d9ed58f8a3"
+    },
+    {
+      "path": "frontend/postcss.config.js",
+      "status": "unchanged",
+      "bytes": 82,
+      "sha256": "251ecddd4672c9cf467547e3dc535de00ad2129df26e7e7ae728fa4e5ac45fc5"
+    },
+    {
+      "path": "frontend/public/apple-touch-icon.png",
+      "status": "unchanged",
+      "bytes": 30542,
+      "sha256": "0b71927f810a1d21791e1a746f62944aea6492682dd0379de2191c4a078741bc"
+    },
+    {
+      "path": "frontend/public/delete-account/index.html",
+      "status": "unchanged",
+      "bytes": 2424,
+      "sha256": "ce26d9c549f735071ee5327179e5c2f6541180a936ec3f32886084c00eb125ac"
+    },
+    {
+      "path": "frontend/public/favicon-32.png",
+      "status": "unchanged",
+      "bytes": 2030,
+      "sha256": "d2517a1f04d8608ff68b6de604e7df6af7d126e6a5d23178024a9dbb267a44dc"
+    },
+    {
+      "path": "frontend/public/icon-1024.png",
+      "status": "unchanged",
+      "bytes": 657869,
+      "sha256": "66870944f2d64d156f0562b90194ec6e77fa4a48f3d5c53cbef58cc2b1571690"
+    },
+    {
+      "path": "frontend/public/icon-192-maskable.png",
+      "status": "unchanged",
+      "bytes": 19582,
+      "sha256": "f982a2df4c78b82b66418f164a79cec1521cc78b9a463b43c4deb4ffc85ef5bb"
+    },
+    {
+      "path": "frontend/public/icon-192.png",
+      "status": "unchanged",
+      "bytes": 33749,
+      "sha256": "24cca42bfd9178b27bf5727aad16e25c353290da1540068070298ab7c7b4ad6f"
+    },
+    {
+      "path": "frontend/public/icon-512-maskable.png",
+      "status": "unchanged",
+      "bytes": 106374,
+      "sha256": "265549efbe17b581ac0007d2d30abba9e43d7196fd8dd6ec3073ffb9eae70b4c"
+    },
+    {
+      "path": "frontend/public/icon-512.png",
+      "status": "unchanged",
+      "bytes": 198414,
+      "sha256": "7ea9ede7d4fe76ce0bca671658a4bdd94ab5e3c08cec784bcad757860dc20678"
+    },
+    {
+      "path": "frontend/public/index.html",
+      "status": "unchanged",
+      "bytes": 6971,
+      "sha256": "3d4e021a1bccc6516c04301c3e43b3ec3ff36f460fa8118968eb21df737fae6f"
+    },
+    {
+      "path": "frontend/public/logo.png",
+      "status": "unchanged",
+      "bytes": 220124,
+      "sha256": "9a05d3e049d9433383ccd13a3abc8d0495e50df0de53a362ac445ae52e77453a"
+    },
+    {
+      "path": "frontend/public/logo_backup.png",
+      "status": "unchanged",
+      "bytes": 147832,
+      "sha256": "d1c4f6c4a54ca8b14959ce27208ddd76123c18982b33f5c1388d1cfff40a6446"
+    },
+    {
+      "path": "frontend/public/logo_backup_20260616.png",
+      "status": "unchanged",
+      "bytes": 1619794,
+      "sha256": "93d250bed543c1818718b8a818d170465b0fcfac4ac13e25ea302560699f216a"
+    },
+    {
+      "path": "frontend/public/logo_orig.png",
+      "status": "unchanged",
+      "bytes": 257711,
+      "sha256": "3fca50d2d7cc73c9f01fbf4c78e26ecf4888a4af193ba8612bba244e0b77a7ff"
+    },
+    {
+      "path": "frontend/public/manifest.json",
+      "status": "unchanged",
+      "bytes": 837,
+      "sha256": "fd09b5f6705324a044cd2e89c08b5800307c57384aeaf3386ce7988d52312466"
+    },
+    {
+      "path": "frontend/public/sw.js",
+      "status": "unchanged",
+      "bytes": 2110,
+      "sha256": "cf125cb65698ea127a635e8c52ab7f2482a0b2b3d9c0c9c3867688e0fb81cfc7"
+    },
+    {
+      "path": "frontend/scripts/mobile-doctor.js",
+      "status": "unchanged",
+      "bytes": 1776,
+      "sha256": "03521a662cc0fa2cf0dc71fff605879911b87242651f8337381375c62219dac8"
+    },
+    {
+      "path": "frontend/scripts/patch-native.js",
+      "status": "unchanged",
+      "bytes": 5131,
+      "sha256": "1a230c7b00ef9626916e7d9027f26af46d6d361b9eaaa451f5d933734a67b1bd"
+    },
+    {
+      "path": "frontend/scripts/prepare-native.js",
+      "status": "unchanged",
+      "bytes": 1125,
+      "sha256": "d1867431a740707b6771ebc0c388a9c9d7826aed8132458e09330b8104f9de63"
+    },
+    {
+      "path": "frontend/src/App.css",
+      "status": "unchanged",
+      "bytes": 118,
+      "sha256": "8eacf21229418b12d7a6ae9a27c0e3fe8f9dada1cc954affb9ca68c2dc0255cc"
+    },
+    {
+      "path": "frontend/src/App.js",
+      "status": "unchanged",
+      "bytes": 5072,
+      "sha256": "80d83cc94de00656b7d200148f4bc0a75ece530c123faa977af26fa3dac80de6"
+    },
+    {
+      "path": "frontend/src/components/AIStatusBadge.jsx",
+      "status": "unchanged",
+      "bytes": 2600,
+      "sha256": "fceb6ba034606c0379850ac2648811b0593f6863ee9b0f61698be1e7ce656db3"
+    },
+    {
+      "path": "frontend/src/components/AmountInput.jsx",
+      "status": "unchanged",
+      "bytes": 1669,
+      "sha256": "d471fe9bf825597e9412211ccb7ca68c95c9b287b6f0882926ffbbd56849c5c9"
+    },
+    {
+      "path": "frontend/src/components/AmountInput.test.jsx",
+      "status": "unchanged",
+      "bytes": 2620,
+      "sha256": "59cd94feef9ad54f7b8b10b6ae1f8d28454eebc9fea19190d4c3b8ecd998b528"
+    },
+    {
+      "path": "frontend/src/components/AppShell.jsx",
+      "status": "unchanged",
+      "bytes": 4438,
+      "sha256": "374e7b486a0f67a8d3b16131f610fe57a9af0276e80ddb3ca0ac935cadef78c0"
+    },
+    {
+      "path": "frontend/src/components/BillActions.jsx",
+      "status": "unchanged",
+      "bytes": 9219,
+      "sha256": "d1346b505734a2addcedfacab19847b1bf10cbf4644e030610ab6d223f4a5219"
+    },
+    {
+      "path": "frontend/src/components/BillPdfPreview.jsx",
+      "status": "unchanged",
+      "bytes": 4044,
+      "sha256": "988232c8af156be9457f171c9fec0984651ed7ccbdcb286f99512661c537dff6"
+    },
+    {
+      "path": "frontend/src/components/ConsentDialogs.jsx",
+      "status": "unchanged",
+      "bytes": 6919,
+      "sha256": "0b3dc5feadcf740b0d4b783af836ebb3fc571df65cccf2355f66a5218aa4c323"
+    },
+    {
+      "path": "frontend/src/components/LegalLayout.jsx",
+      "status": "unchanged",
+      "bytes": 3142,
+      "sha256": "1018f013c99e533587ea153fb53c86ee2d51470115d8c25995784314d401419f"
+    },
+    {
+      "path": "frontend/src/components/LegalLinks.jsx",
+      "status": "unchanged",
+      "bytes": 771,
+      "sha256": "e48aba24bd17ee503258e91ee3e1e15062974cca4707807df7a9b6dd1e256db3"
+    },
+    {
+      "path": "frontend/src/components/Logo.jsx",
+      "status": "unchanged",
+      "bytes": 945,
+      "sha256": "61f96141b5a5ca6d94c1b7ba579b41f6395b51311306f606072bd6896b68571a"
+    },
+    {
+      "path": "frontend/src/components/ManualReceiptReview.jsx",
+      "status": "unchanged",
+      "bytes": 10980,
+      "sha256": "b446b51f4fe5d405485060e4e558f02f146d989e4a0d474f37ea669681560047"
+    },
+    {
+      "path": "frontend/src/components/OnboardingTour.jsx",
+      "status": "unchanged",
+      "bytes": 5203,
+      "sha256": "50f174262a6feba640dce0df44e6ca51ca404085faef6468fbe88320512c518e"
+    },
+    {
+      "path": "frontend/src/components/PWAInstallBanner.jsx",
+      "status": "unchanged",
+      "bytes": 3368,
+      "sha256": "774b8277b28b92ae319ffa16fe50a312f0721c64e8eb11233fa8eaadebc4b18e"
+    },
+    {
+      "path": "frontend/src/components/ReceiptScan.jsx",
+      "status": "unchanged",
+      "bytes": 6064,
+      "sha256": "713ff375b73f38ac09535b01b5fad589adf071f4e467ddf1b04d2af3c8648328"
+    },
+    {
+      "path": "frontend/src/components/VoiceExpense.jsx",
+      "status": "unchanged",
+      "bytes": 13890,
+      "sha256": "72794b39fdf205ed0369e607983bc752f4197bd7c1016bf1947083409bfefc4e"
+    },
+    {
+      "path": "frontend/src/components/icons/AutoRickshaw.jsx",
+      "status": "unchanged",
+      "bytes": 1213,
+      "sha256": "599a589b22f586c949dd3e84815f01bb2fc0a8d2b13ab16c645f74a557e30a17"
+    },
+    {
+      "path": "frontend/src/components/ui/accordion.jsx",
+      "status": "unchanged",
+      "bytes": 1615,
+      "sha256": "b47533b3783b8149550b8481e4ae93d54bdcbc51d434793c176b0aec5558ee1c"
+    },
+    {
+      "path": "frontend/src/components/ui/alert-dialog.jsx",
+      "status": "unchanged",
+      "bytes": 3461,
+      "sha256": "a20098cdc2eb2b5915575d3f0fb7a3e8e6c1035c7eef77144f3fc389e0fdbda0"
+    },
+    {
+      "path": "frontend/src/components/ui/alert.jsx",
+      "status": "unchanged",
+      "bytes": 1335,
+      "sha256": "c5baf27fb6a4bf130236fa0f336c21084fee192e8215bb6b20c87436c27f3b38"
+    },
+    {
+      "path": "frontend/src/components/ui/aspect-ratio.jsx",
+      "status": "unchanged",
+      "bytes": 140,
+      "sha256": "08b0aa0b05efc573c7d63363c03e83d4b101bfeb54140764e96ddea30659cfcc"
+    },
+    {
+      "path": "frontend/src/components/ui/avatar.jsx",
+      "status": "unchanged",
+      "bytes": 1029,
+      "sha256": "dc91f6b15da007904343e580ceeccc58fba37f8c207e12b1edd3057820805475"
+    },
+    {
+      "path": "frontend/src/components/ui/badge.jsx",
+      "status": "unchanged",
+      "bytes": 990,
+      "sha256": "380dcda78ff8fdd80c82b89cb7dd38ffd84c355735fc8f16300ff647e15988aa"
+    },
+    {
+      "path": "frontend/src/components/ui/breadcrumb.jsx",
+      "status": "unchanged",
+      "bytes": 2269,
+      "sha256": "bb43d4d07119e0cf1a458feac2c9cfb3946b33813b12e11e576d9eb7dcddf189"
+    },
+    {
+      "path": "frontend/src/components/ui/button.jsx",
+      "status": "unchanged",
+      "bytes": 1662,
+      "sha256": "e933a3f77c7ed8bf7186ca1fc049b940bd1e80e75b34eb9853dbb9fae7af9a47"
+    },
+    {
+      "path": "frontend/src/components/ui/calendar.jsx",
+      "status": "unchanged",
+      "bytes": 2849,
+      "sha256": "235b31ac855e8a373d683c1175f14afb065ee3f00a0f4b19e89311665e0934ea"
+    },
+    {
+      "path": "frontend/src/components/ui/card.jsx",
+      "status": "unchanged",
+      "bytes": 1440,
+      "sha256": "8ab6f42e722e9c51752ce2f14aabb2696bddc0b6818041fb8f313f670955c2c4"
+    },
+    {
+      "path": "frontend/src/components/ui/carousel.jsx",
+      "status": "unchanged",
+      "bytes": 4811,
+      "sha256": "62842d0a01459ffd8d9a83b0e5a34b8cc639eb2d06a7076c8488b7ac56864cdd"
+    },
+    {
+      "path": "frontend/src/components/ui/checkbox.jsx",
+      "status": "unchanged",
+      "bytes": 880,
+      "sha256": "b0260cb7767493d8273f5def1b7d32e844d068db5f5760258d333ae6ad88f0d8"
+    },
+    {
+      "path": "frontend/src/components/ui/collapsible.jsx",
+      "status": "unchanged",
+      "bytes": 315,
+      "sha256": "6f5be8ba164c177759bf63cc25ad4d49391f162f6784ba624d72e5d5c0c0dde2"
+    },
+    {
+      "path": "frontend/src/components/ui/command.jsx",
+      "status": "unchanged",
+      "bytes": 3893,
+      "sha256": "c1cc8d4ba2b7cc890ffa45c4e5bfc8a1e647f6dd859e9057cb7fedd6621a5e1d"
+    },
+    {
+      "path": "frontend/src/components/ui/context-menu.jsx",
+      "status": "unchanged",
+      "bytes": 6175,
+      "sha256": "46884050ac738ba6f7324425fa491f9b79140d27571318cf4473ddedcdc7b8c6"
+    },
+    {
+      "path": "frontend/src/components/ui/dialog.jsx",
+      "status": "unchanged",
+      "bytes": 3214,
+      "sha256": "29dc317ccbb946ec1f7ce7e60655a39302a430a5e2548559272f0689243c3095"
+    },
+    {
+      "path": "frontend/src/components/ui/drawer.jsx",
+      "status": "unchanged",
+      "bytes": 2345,
+      "sha256": "ad946a1e3d6976f5da19f6fbdaa8a65dc96c6cbce926d1a60889ef5ec449e44c"
+    },
+    {
+      "path": "frontend/src/components/ui/dropdown-menu.jsx",
+      "status": "unchanged",
+      "bytes": 6345,
+      "sha256": "cbc153dda26fd34a196bffd5cd2f056798c08c46174ee45862da90b248f7aa1d"
+    },
+    {
+      "path": "frontend/src/components/ui/form.jsx",
+      "status": "unchanged",
+      "bytes": 3121,
+      "sha256": "68379f589cf2c031104cc39fd944713d611e31e26213be78074eb853e19dbcdf"
+    },
+    {
+      "path": "frontend/src/components/ui/hover-card.jsx",
+      "status": "unchanged",
+      "bytes": 1109,
+      "sha256": "d72f4c6169a6cd06b18d279ae31e73b790f7aba6a38c61442952c01e04cc32af"
+    },
+    {
+      "path": "frontend/src/components/ui/input-otp.jsx",
+      "status": "unchanged",
+      "bytes": 1809,
+      "sha256": "485ea4a1a4ad29e68ab3671eaccaa7b972b47d266e87f767c6137ccdd0f2d0b7"
+    },
+    {
+      "path": "frontend/src/components/ui/input.jsx",
+      "status": "unchanged",
+      "bytes": 688,
+      "sha256": "7c9f0c756530ae1dbe3b1424f09e32e3f54323826b2f2d817b13c865f96309ad"
+    },
+    {
+      "path": "frontend/src/components/ui/label.jsx",
+      "status": "unchanged",
+      "bytes": 525,
+      "sha256": "37c6425d2a5c798ade4e60f89f86054d703433a8977e12d796de2b5bb4e3d0b7"
+    },
+    {
+      "path": "frontend/src/components/ui/menubar.jsx",
+      "status": "unchanged",
+      "bytes": 6874,
+      "sha256": "9d170686eb1c56b5981e7108d6108498009fd55abffa1ae4b89d38b44292788b"
+    },
+    {
+      "path": "frontend/src/components/ui/navigation-menu.jsx",
+      "status": "unchanged",
+      "bytes": 4299,
+      "sha256": "5e4efd6acb3836f19205aeca1373da81cf48c35be6fedd62326d704c2ee2a921"
+    },
+    {
+      "path": "frontend/src/components/ui/pagination.jsx",
+      "status": "unchanged",
+      "bytes": 2322,
+      "sha256": "1d519fc3ba1c8c6cf7f2d30c98739ecba2fa7af35cbc024d6793785e7a6d65c8"
+    },
+    {
+      "path": "frontend/src/components/ui/popover.jsx",
+      "status": "unchanged",
+      "bytes": 1216,
+      "sha256": "d85117f748991afb0bfa60856441ca68883720a4a0eca3b1bd82a6fd685b87b0"
+    },
+    {
+      "path": "frontend/src/components/ui/progress.jsx",
+      "status": "unchanged",
+      "bytes": 653,
+      "sha256": "2d074c6026cd5ca44ef44b9027f267612c39877a7d2eb4a3faa387594c3eb37a"
+    },
+    {
+      "path": "frontend/src/components/ui/radio-group.jsx",
+      "status": "unchanged",
+      "bytes": 1133,
+      "sha256": "4e1e8860ca64733614431a9aa1694d430538478e1fa6859b1e6f65348152876b"
+    },
+    {
+      "path": "frontend/src/components/ui/resizable.jsx",
+      "status": "unchanged",
+      "bytes": 1556,
+      "sha256": "eec5a9ea2861a3946063586f101d4b3d6615cd8e0a00f2834f80aed3bf0cb2c5"
+    },
+    {
+      "path": "frontend/src/components/ui/scroll-area.jsx",
+      "status": "unchanged",
+      "bytes": 1362,
+      "sha256": "3de4bed34be51a940243b0fbf8c6d9324ecb416a91a919d65ca18d15a7ba32a1"
+    },
+    {
+      "path": "frontend/src/components/ui/select.jsx",
+      "status": "unchanged",
+      "bytes": 4769,
+      "sha256": "ce8fc0afd10942d8c9466538035d4e4885af55320e465ede930fcdfb0672eaa2"
+    },
+    {
+      "path": "frontend/src/components/ui/separator.jsx",
+      "status": "unchanged",
+      "bytes": 600,
+      "sha256": "2c82247abd573d0f4a93eb259166e3b778365b58c0d18921b4739d5ba4b29e7e"
+    },
+    {
+      "path": "frontend/src/components/ui/sheet.jsx",
+      "status": "unchanged",
+      "bytes": 3535,
+      "sha256": "8d2cc6801dd7a47fbacbe2bc78ed6b564dfe12adf188af111bc03a78e5efe2d8"
+    },
+    {
+      "path": "frontend/src/components/ui/skeleton.jsx",
+      "status": "unchanged",
+      "bytes": 225,
+      "sha256": "78dad1ec71e4fc2c0060dd244ee68b2f9e7fc42ae680dab4f310e2ad8f17b741"
+    },
+    {
+      "path": "frontend/src/components/ui/slider.jsx",
+      "status": "unchanged",
+      "bytes": 914,
+      "sha256": "1761bfaa0a06480b76b31511e4a5c24903b407732e027fc11ad615dd3d93a562"
+    },
+    {
+      "path": "frontend/src/components/ui/sonner.jsx",
+      "status": "unchanged",
+      "bytes": 797,
+      "sha256": "20962c4968b5792da4b408680321180f1c9b8f9cf322695d5173c0ef25132b40"
+    },
+    {
+      "path": "frontend/src/components/ui/switch.jsx",
+      "status": "unchanged",
+      "bytes": 1025,
+      "sha256": "880e95637cc1d90ef4476f79114afd2fa7b5f6e5da1f49a70e0efc1f84aa0c8a"
+    },
+    {
+      "path": "frontend/src/components/ui/table.jsx",
+      "status": "unchanged",
+      "bytes": 2231,
+      "sha256": "301509bb8337184f1b299cb15b8d4f8ec8f0d3bbc17a2ffdf33ff58f7eaa444e"
+    },
+    {
+      "path": "frontend/src/components/ui/tabs.jsx",
+      "status": "unchanged",
+      "bytes": 1529,
+      "sha256": "57591bdfb3fa931b06edcf4168b6881a79785c674ad0618003d12cd656072350"
+    },
+    {
+      "path": "frontend/src/components/ui/textarea.jsx",
+      "status": "unchanged",
+      "bytes": 585,
+      "sha256": "6b2c6dd8023a32be3b52af960d7615018488c5601fb05cec97ed76d1141ae2f4"
+    },
+    {
+      "path": "frontend/src/components/ui/toast.jsx",
+      "status": "unchanged",
+      "bytes": 3829,
+      "sha256": "1865542d8648bb1207bdf3020393387f0a42ca1f5f9f5a8ffab4bb35598c1c5e"
+    },
+    {
+      "path": "frontend/src/components/ui/toaster.jsx",
+      "status": "unchanged",
+      "bytes": 774,
+      "sha256": "7dd63e25d99c02b93b3868eef5b0c261ecc63b5f5542c4bf7155731ec234ef5d"
+    },
+    {
+      "path": "frontend/src/components/ui/toggle-group.jsx",
+      "status": "unchanged",
+      "bytes": 1268,
+      "sha256": "f40062b4037c151c9bba1b5de1ce60c60ce5b4dc6dc24f8efab85b382a3129fb"
+    },
+    {
+      "path": "frontend/src/components/ui/toggle.jsx",
+      "status": "unchanged",
+      "bytes": 1324,
+      "sha256": "8c563045f231bfa2ca8cde62085f00c0600fa558a60d8c14ea3a1cb5c9c644c5"
+    },
+    {
+      "path": "frontend/src/components/ui/tooltip.jsx",
+      "status": "unchanged",
+      "bytes": 1127,
+      "sha256": "6f5b14ca183b6b4b64427102af2c0773dbde38658a568aaa53ef4de4c7b8045e"
+    },
+    {
+      "path": "frontend/src/constants/testIds/auth.js",
+      "status": "unchanged",
+      "bytes": 1207,
+      "sha256": "fd8bd503a0a124a853f874d76555636c1548501faf139a76ad24413faa02ff6e"
+    },
+    {
+      "path": "frontend/src/constants/testIds/home.js",
+      "status": "unchanged",
+      "bytes": 211,
+      "sha256": "65d1bcdef92435fd88347449efeb7c64c7213c9f9607ec1b8d19fc537570c649"
+    },
+    {
+      "path": "frontend/src/constants/testIds/index.js",
+      "status": "unchanged",
+      "bytes": 700,
+      "sha256": "656b30b4ca32f3685d11a4860fd0f96a3662db11b8e23f35172275cc3970c88a"
+    },
+    {
+      "path": "frontend/src/hooks/use-toast.js",
+      "status": "unchanged",
+      "bytes": 3085,
+      "sha256": "767e0227c5c9406b5d00e25a57c6d01e9f6e083d36e803ccb0a5e260992a5225"
+    },
+    {
+      "path": "frontend/src/index.css",
+      "status": "unchanged",
+      "bytes": 7287,
+      "sha256": "34a7bc2a5caaacbcc1ed28a50cb6f67bab78fd8e719252334e887091689525c7"
+    },
+    {
+      "path": "frontend/src/index.js",
+      "status": "unchanged",
+      "bytes": 1569,
+      "sha256": "3eaa1b35adbf09171426ad0367ab04df6aeeb734d8c8d76f09be28d2836d75ef"
+    },
+    {
+      "path": "frontend/src/lib/api.js",
+      "status": "modified",
+      "bytes": 1920,
+      "sha256": "8228da88cfc8b787af1afa642504be849cd8d065a8cb2cadf717b5653c1af532"
+    },
+    {
+      "path": "frontend/src/lib/apiClient.test.js",
+      "status": "added",
+      "bytes": 1778,
+      "sha256": "494adfb73fc5861085fec2efa742f03b42a28d2cfa0e65bb7036369e9dea7725"
+    },
+    {
+      "path": "frontend/src/lib/apiContract.js",
+      "status": "added",
+      "bytes": 300,
+      "sha256": "33825b5e3cae18d8c7db45498d329d6b5df9a71e4cad2df0305baf554c023c34"
+    },
+    {
+      "path": "frontend/src/lib/apiContract.test.js",
+      "status": "added",
+      "bytes": 718,
+      "sha256": "fe71b9cb1ce26c326828f0acec27d16c17d73a258f85bd9f652901fd7b49ce81"
+    },
+    {
+      "path": "frontend/src/lib/auth.jsx",
+      "status": "unchanged",
+      "bytes": 2012,
+      "sha256": "bba64cef9b5484ac3e1e314a5b0d31b35b7593bbb3509b329769f8b08bc87adb"
+    },
+    {
+      "path": "frontend/src/lib/billDocuments.js",
+      "status": "unchanged",
+      "bytes": 3087,
+      "sha256": "c916192d7d3cf3a470933f24c686997c938f7a87ab6e13be853c97f4729a7c52"
+    },
+    {
+      "path": "frontend/src/lib/billDocuments.test.js",
+      "status": "unchanged",
+      "bytes": 2925,
+      "sha256": "2ee559dced6d543aeef76c5af39194d46e88404ee426a4b63cb86338d6923811"
+    },
+    {
+      "path": "frontend/src/lib/categories.js",
+      "status": "unchanged",
+      "bytes": 2708,
+      "sha256": "9852cf5c7f4eb6b69ae7344fe0a3bed6a63d86ce0d832fc44870ec433671885a"
+    },
+    {
+      "path": "frontend/src/lib/exports.js",
+      "status": "unchanged",
+      "bytes": 1244,
+      "sha256": "ff085e8c7c4a5ad1ec55f5d098d10846daaa1aec517fc47a342220ab37a8b823"
+    },
+    {
+      "path": "frontend/src/lib/invoiceDocuments.js",
+      "status": "unchanged",
+      "bytes": 4216,
+      "sha256": "1eef599c438373d440480d34ac55bfb30b876bbd7c74194f726a56b38fa58292"
+    },
+    {
+      "path": "frontend/src/lib/native.js",
+      "status": "unchanged",
+      "bytes": 3573,
+      "sha256": "002eda072bb8fb9bee944d9b63c8d0df74991e37be43a7a6ecfd9a54e6d0351d"
+    },
+    {
+      "path": "frontend/src/lib/paymentRecovery.js",
+      "status": "unchanged",
+      "bytes": 1339,
+      "sha256": "abe148237e23c94873c19e78d4739b54602c3dfd899ceef47f77b5683d8bd6fc"
+    },
+    {
+      "path": "frontend/src/lib/privacyConsent.js",
+      "status": "unchanged",
+      "bytes": 8464,
+      "sha256": "d9eacab4c7ad8f7411b7d73784d6ee671c4f2ff8830dc9fb642bf0a9d8f431a7"
+    },
+    {
+      "path": "frontend/src/lib/privacyConsent.test.js",
+      "status": "unchanged",
+      "bytes": 7465,
+      "sha256": "a8cd24349adc7c6a473e1f5fe4012b8ebf4d63dcab8dfee01ed2f778d0fb19ed"
+    },
+    {
+      "path": "frontend/src/lib/razorpay.js",
+      "status": "unchanged",
+      "bytes": 2202,
+      "sha256": "2ea1be9dc5169e4de2c3ebea4b4c555c4679814a9df253aa28f82c914f4d0b21"
+    },
+    {
+      "path": "frontend/src/lib/urls.js",
+      "status": "unchanged",
+      "bytes": 523,
+      "sha256": "1c9e00ac95fb36ab6e6b6204e5d7d703f47360199da3cd0462e59cbc7f1befac"
+    },
+    {
+      "path": "frontend/src/lib/utils.js",
+      "status": "unchanged",
+      "bytes": 137,
+      "sha256": "5ba0ae526d768600bbfb4a4d345c47f6208cb941adbf456de80804a4cf938350"
+    },
+    {
+      "path": "frontend/src/pages/Contact.jsx",
+      "status": "unchanged",
+      "bytes": 10075,
+      "sha256": "a347ae7f0f3bcd0c74f1e2f9f29477a5fb426887bd26dcc5adacaa20e8f4e090"
+    },
+    {
+      "path": "frontend/src/pages/Disclaimer.jsx",
+      "status": "unchanged",
+      "bytes": 5088,
+      "sha256": "bec8bfe6c25decb900cbcab3181d1ddb6ff741943c98d5098033f217de16be91"
+    },
+    {
+      "path": "frontend/src/pages/Landing.jsx",
+      "status": "unchanged",
+      "bytes": 51616,
+      "sha256": "6a1342bd554d332444f91c686a16cc1160bb71d63d57af8bd5237394401e7d14"
+    },
+    {
+      "path": "frontend/src/pages/Privacy.jsx",
+      "status": "modified",
+      "bytes": 7672,
+      "sha256": "57c396fb46c93ef9189aef4c36d6428f9a818fe73678ff2c8cab8c6a5b3bed59"
+    },
+    {
+      "path": "frontend/src/pages/Terms.jsx",
+      "status": "unchanged",
+      "bytes": 6150,
+      "sha256": "1a9be6db1727d83ec2eb14991c496781e9042524898adf86dfc2685866181b49"
+    },
+    {
+      "path": "frontend/src/pages/Verify.jsx",
+      "status": "unchanged",
+      "bytes": 6352,
+      "sha256": "c601b04338c42cec54bfd6bf622b8b3824927049bcfa4a4cc97842d043a6af4e"
+    },
+    {
+      "path": "frontend/src/pages/admin/SuperAdminDashboard.jsx",
+      "status": "unchanged",
+      "bytes": 32242,
+      "sha256": "23fc720fa7ef3daa9b66895f810f6ebe4ceacb489bc929efff68f9bf9aaf6b64"
+    },
+    {
+      "path": "frontend/src/pages/app/BillGen.jsx",
+      "status": "unchanged",
+      "bytes": 17409,
+      "sha256": "e9bbfeb1cf57b66ee02469173e921a8b656998ff9a6e22b1bc162c3e1a9259cd"
+    },
+    {
+      "path": "frontend/src/pages/app/Capture.jsx",
+      "status": "unchanged",
+      "bytes": 6018,
+      "sha256": "7ffb59930570d0bbd61c4e7a5ff1790b7bca18edc2c054d3e40ebb196a23436e"
+    },
+    {
+      "path": "frontend/src/pages/app/Categories.jsx",
+      "status": "unchanged",
+      "bytes": 1769,
+      "sha256": "e6e5d8e2bbd966b8a28ca6e090e7fa114fa24c0ff1d46ac339f6ec9a80d61a66"
+    },
+    {
+      "path": "frontend/src/pages/app/CompanyDashboard.jsx",
+      "status": "unchanged",
+      "bytes": 37056,
+      "sha256": "7882ccc474d19bd4f73b39e0971a38a9dff356e21cfa33e60550c48cb73e8949"
+    },
+    {
+      "path": "frontend/src/pages/app/Dashboard.jsx",
+      "status": "unchanged",
+      "bytes": 10325,
+      "sha256": "d42760745fbbf0f9f3da50dc30fbf0b9814f9b281668839829ea73385892559d"
+    },
+    {
+      "path": "frontend/src/pages/app/Editor.jsx",
+      "status": "unchanged",
+      "bytes": 7942,
+      "sha256": "d7f3305b08b58eb9ff8fb1b1d7346b9f9dfba7b15eb3c7f1fed36e0df0086d58"
+    },
+    {
+      "path": "frontend/src/pages/app/HotelSubCategory.jsx",
+      "status": "unchanged",
+      "bytes": 16344,
+      "sha256": "edf0a14ea91685db55ec03697b03688e4764e8a3ba43390e1e33fb0548e0325f"
+    },
+    {
+      "path": "frontend/src/pages/app/PayNow.jsx",
+      "status": "unchanged",
+      "bytes": 34740,
+      "sha256": "3a5fb830a5260481b01361013fa52e703fc21295ac5272563deba6a4ac120b68"
+    },
+    {
+      "path": "frontend/src/pages/app/PrivacyConsentFlows.test.jsx",
+      "status": "unchanged",
+      "bytes": 6580,
+      "sha256": "31ae1d08e156ba340cf5f7aeeb4182dc059bf381582f8ab3599bc962c9cf8fbb"
+    },
+    {
+      "path": "frontend/src/pages/app/Profile.jsx",
+      "status": "unchanged",
+      "bytes": 13606,
+      "sha256": "c3efc3e63309c35bab45220f20d6e8172b104b5e0b0a2df7510e94479aeb57a2"
+    },
+    {
+      "path": "frontend/src/pages/app/Referrals.jsx",
+      "status": "unchanged",
+      "bytes": 9035,
+      "sha256": "c1a561051360d5307ec6d3205fbf6ed780ef966e38994726c83c3e0b2830de71"
+    },
+    {
+      "path": "frontend/src/pages/app/Reports.jsx",
+      "status": "unchanged",
+      "bytes": 11846,
+      "sha256": "6ea36678c066c92c9460107d4be1b975147b95e38378f7696d7469dbf57745d5"
+    },
+    {
+      "path": "frontend/src/pages/app/Splash.jsx",
+      "status": "unchanged",
+      "bytes": 13336,
+      "sha256": "0be7b3fb29d26961d0d0305273bda65d22ecdd5b63bcf91774e86470dced3c29"
+    },
+    {
+      "path": "frontend/src/pages/app/SubCategory.jsx",
+      "status": "unchanged",
+      "bytes": 28757,
+      "sha256": "ae2f98e937eeb7744efe1683bba1ae3eadd39667789d01c9eadafc0c3b858031"
+    },
+    {
+      "path": "frontend/src/pages/app/TravelSubCategory.jsx",
+      "status": "unchanged",
+      "bytes": 15647,
+      "sha256": "2b5234b0c89a6447cea2a86a7b15f26ef1c201593409d1f9a674eb12bccb9cb9"
+    },
+    {
+      "path": "frontend/src/pages/app/Trips.jsx",
+      "status": "unchanged",
+      "bytes": 3964,
+      "sha256": "af248abba93989d9a2e1a4d6ebc92cfad60c097aa91bbaae4e01ff023b5d9eb9"
+    },
+    {
+      "path": "frontend/src/pages/app/Wallet.jsx",
+      "status": "unchanged",
+      "bytes": 9153,
+      "sha256": "458e970b220135f128483d5e473587293b8f9a22cab1718335c9571ba03a468e"
+    },
+    {
+      "path": "frontend/src/pages/app/WalletPinSetup.jsx",
+      "status": "unchanged",
+      "bytes": 3947,
+      "sha256": "ef960b32362180eeed1347e2fcd664ebf4e1f15cc7851361ef72d607a0df84f7"
+    },
+    {
+      "path": "frontend/src/pages/auth/AcceptInvite.jsx",
+      "status": "unchanged",
+      "bytes": 5656,
+      "sha256": "36ed93b391d56e3d349449ac049ba049dadc3908d53ea61836555f1dab1a19e1"
+    },
+    {
+      "path": "frontend/src/pages/auth/EmployeeLogin.jsx",
+      "status": "unchanged",
+      "bytes": 4546,
+      "sha256": "35bd14d43a3c7ed205e146c59cdb6abcf99987baf7ee1a5a6cf5003f84383a58"
+    },
+    {
+      "path": "frontend/src/pages/auth/Login.jsx",
+      "status": "unchanged",
+      "bytes": 4792,
+      "sha256": "aadefaec18f112bbe9f4a8267278d97dad1d082030726c3015eb467e85ba0b21"
+    },
+    {
+      "path": "frontend/src/pages/auth/PhoneLogin.jsx",
+      "status": "unchanged",
+      "bytes": 10300,
+      "sha256": "75671abc8cff446e6eb4dba4f8159dc9e76579321121525e9eddb0cad8f955bb"
+    },
+    {
+      "path": "frontend/src/pages/auth/Register.jsx",
+      "status": "unchanged",
+      "bytes": 14106,
+      "sha256": "e4352f197f3943eb932107610953ec3b9b161eac2aa85f5d5ceb9da9611d1c54"
+    },
+    {
+      "path": "frontend/src/pages/auth/SuperAdminLogin.jsx",
+      "status": "unchanged",
+      "bytes": 5046,
+      "sha256": "e6790d3bdab797036a8ec1a76f7332b315fefbd505deb5402a19192c73bde973"
+    },
+    {
+      "path": "frontend/tailwind.config.js",
+      "status": "unchanged",
+      "bytes": 2013,
+      "sha256": "2dffd76e8cc6702ddca8ad8340b043bfc90e21db74bbde6237dc48387319c0eb"
+    },
+    {
+      "path": "frontend/yarn.lock",
+      "status": "unchanged",
+      "bytes": 517019,
+      "sha256": "0a9da372ac3933eeece708a595aa6eead3b16d1cd23046ec995054d556136a11"
+    },
+    {
+      "path": "tests/__init__.py",
+      "status": "unchanged",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "yarn.lock",
+      "status": "unchanged",
+      "bytes": 86,
+      "sha256": "38df2378ed26e20124d8c38a945af1b4a058656aab3b3b1f71a9d8a629cc0d81"
+    }
+  ]
+}

@@ -6,6 +6,7 @@ import { AmountInput } from '@/components/AmountInput';
 import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
 import api from '@/lib/api';
+import { isAiConsentAllowed, requestAiConsent, subscribePrivacyConsent } from '@/lib/privacyConsent';
 import { catByKey } from '@/lib/categories';
 
 const emptyItem = () => ({ name: '', quantity: 1, unit_price: '' });
@@ -15,6 +16,16 @@ export default function Editor() {
   const [draft, setDraft] = useState(null);
   const [items, setItems] = useState([]);
   const [suggestions, setSuggestions] = useState({});
+  const [aiEnabled, setAiEnabled] = useState(isAiConsentAllowed);
+  useEffect(() => subscribePrivacyConsent(() => {
+    const allowed = isAiConsentAllowed();
+    setAiEnabled(allowed);
+    if (!allowed) setSuggestions({});
+  }), []);
+  const enableSuggestions = async () => {
+    try { await requestAiConsent({ purpose: 'Optional AI suggestions for the item text you type.' }); }
+    catch (error) { toast.error(error.userMessage || error.message); }
+  };
 
   useEffect(() => {
     try {
@@ -35,10 +46,11 @@ export default function Editor() {
   const add = () => setItems((arr) => [...arr, emptyItem()]);
 
   const suggest = async (idx, query) => {
+    if (!isAiConsentAllowed()) { setSuggestions((s) => ({ ...s, [idx]: [] })); return; }
     if (query.length < 2) { setSuggestions((s) => ({ ...s, [idx]: [] })); return; }
     try {
       const { data } = await api.post('/ai/suggest-items', { category: draft?.category, query });
-      setSuggestions((s) => ({ ...s, [idx]: data?.suggestions || [] }));
+      if (isAiConsentAllowed()) setSuggestions((s) => ({ ...s, [idx]: data?.suggestions || [] }));
     } catch { /* ignore */ }
   };
 
@@ -63,12 +75,15 @@ export default function Editor() {
         </div>
         <div className="flex items-center gap-2 mt-1">
           <h1 className="font-display text-2xl font-bold text-navy">Review items</h1>
-          <span className="inline-flex items-center gap-1 text-[10px] uppercase tracking-wider bg-lime text-navy px-2 py-0.5 rounded-full font-bold">
+          {aiEnabled && <span className="inline-flex items-center gap-1 text-[10px] uppercase tracking-wider bg-lime text-navy px-2 py-0.5 rounded-full font-bold">
             <Sparkles className="w-3 h-3" /> AI
-          </span>
+          </span>}
         </div>
       </div>
 
+      <div className="mt-4 text-sm text-slate-500">
+        {aiEnabled ? 'Optional AI suggestions are on. Change this in Profile → Privacy controls.' : <>Manual entry is available. <button type="button" onClick={enableSuggestions} className="underline text-brand">Review optional AI suggestions</button></>}
+      </div>
       <div className="mt-5 space-y-3">
         {items.map((it, idx) => (
           <div key={idx} className="flat-card p-4" data-testid={`item-row-${idx}`}>

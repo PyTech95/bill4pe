@@ -1,9 +1,10 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Mic, X, Loader2, Sparkles, Square } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
+import { requestAiConsent } from '@/lib/privacyConsent';
 
 const MAX_SECONDS = 30;
 
@@ -23,52 +24,43 @@ export const VoiceExpense = () => {
   const finalTranscriptRef = useRef('');
   const cancelledRef = useRef(false);
 
-  const stopRecognition = () => {
+  const stopRecognition = useCallback(() => {
     try { recognitionRef.current?.stop?.(); } catch { /* browser may already have stopped */ }
     recognitionRef.current = null;
-  };
+  }, []);
 
-  const cleanupRecorder = () => {
+  const cleanupRecorder = useCallback(() => {
     if (timerRef.current) { clearInterval(timerRef.current); timerRef.current = null; }
     stopRecognition();
+    const recorder = recorderRef.current;
+    if (recorder && recorder.state !== 'inactive') {
+      recorder.onstop = null;
+      try { recorder.stop(); } catch { /* already stopped */ }
+    }
     try { streamRef.current?.getTracks().forEach((t) => t.stop()); } catch { /* */ }
     streamRef.current = null;
     recorderRef.current = null;
     chunksRef.current = [];
-  };
+  }, [stopRecognition]);
 
-  useEffect(() => () => cleanupRecorder(), []);
+  useEffect(() => () => cleanupRecorder(), [cleanupRecorder]);
 
   // Browser speech recognition runs in PARALLEL with MediaRecorder on supported
   // web browsers. Gemini audio is still used, but this gives us a text fallback
   // when the audio codec/network/model fails and also lets the user see what was heard.
   const startBrowserSpeech = () => {
-    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SpeechRecognition) return;
-    try {
-      const recognition = new SpeechRecognition();
-      recognition.lang = 'en-IN';
-      recognition.continuous = true;
-      recognition.interimResults = true;
-      recognition.maxAlternatives = 1;
-      recognition.onresult = (event) => {
-        let interim = '';
-        for (let i = event.resultIndex; i < event.results.length; i += 1) {
-          const text = event.results[i]?.[0]?.transcript || '';
-          if (event.results[i].isFinal) finalTranscriptRef.current += `${text} `;
-          else interim += `${text} `;
-        }
-        const heard = `${finalTranscriptRef.current}${interim}`.trim();
-        transcriptRef.current = heard;
-        setTranscript(heard);
-      };
-      recognition.onerror = () => { /* audio upload remains the primary fallback */ };
-      recognitionRef.current = recognition;
-      recognition.start();
-    } catch { /* SpeechRecognition is optional */ }
+    // Browser SpeechRecognition may use an undisclosed remote provider.
+    // Record locally and send only to the explicitly permitted Gemini processor.
   };
 
   const startRecording = async () => {
+    try {
+      if (!await requestAiConsent({ purpose: 'Optional voice transcription and expense extraction.' })) {
+        toast.info('Voice AI is off. Please type the expense manually.');
+        return;
+      }
+    } catch (error) { toast.error(error.userMessage || error.message); return; }
+
     setOpen(true);
     setTranscript('');
     transcriptRef.current = '';

@@ -8,11 +8,23 @@ import os
 from core.db import db
 from core.security import now_iso
 
-_env_otp_mode = os.environ.get("OTP_MODE", "demo").strip().lower()
-if _env_otp_mode in ("live", "prod"):
-    _env_otp_mode = "production"
-elif _env_otp_mode in ("demo", "dev", "test"):
-    _env_otp_mode = "development"
+def production_environment() -> bool:
+    """Either deployment flag can require live OTP; DB settings cannot undo it."""
+    return any(os.environ.get(name, "").strip().lower() in ("production", "prod")
+               for name in ("APP_ENV", "ENV"))
+
+
+def normalize_otp_mode(value) -> str:
+    mode = str(value or "").strip().lower()
+    if mode in ("production", "live", "prod"):
+        return "production"
+    if mode in ("development", "demo", "dev", "test"):
+        return "development"
+    # Unknown and corrupted settings must never expose a generated login code.
+    return "disabled"
+
+
+_env_otp_mode = normalize_otp_mode(os.environ.get("OTP_MODE", "production"))
 
 DEFAULTS = {
     "otp_mode": _env_otp_mode,
@@ -29,15 +41,18 @@ DEFAULTS = {
 async def get_runtime_settings() -> dict:
     doc = await db.app_settings.find_one({"_id": "runtime"}, {"_id": 0}) or {}
     settings = {**DEFAULTS, **doc}
-    # Backwards compatibility for deployments that previously stored/used
-    # OTP_MODE=live|demo before Super Admin runtime settings were introduced.
-    mode = str(settings.get("otp_mode", "development")).lower()
-    settings["otp_mode"] = "production" if mode in ("live", "prod", "production") else "development"
+    settings["otp_mode"] = normalize_otp_mode(settings.get("otp_mode"))
+    if production_environment():
+        settings["otp_mode"] = "production"
+        settings["otp_provider"] = "msg91"
     return settings
 
 
 async def update_runtime_settings(patch: dict) -> dict:
     clean = {k: v for k, v in patch.items() if v is not None and k in DEFAULTS}
+    if production_environment():
+        clean["otp_mode"] = "production"
+        clean["otp_provider"] = "msg91"
     clean["updated_at"] = now_iso()
     await db.app_settings.update_one({"_id": "runtime"}, {"$set": clean}, upsert=True)
     return await get_runtime_settings()

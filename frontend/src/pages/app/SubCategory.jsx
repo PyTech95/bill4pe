@@ -15,6 +15,7 @@ import {
 import { toast } from 'sonner';
 import { catByKey } from '@/lib/categories';
 import api from '@/lib/api';
+import { requestAiConsent, requestLocationLookupConsent, isLocationLookupAllowed } from '@/lib/privacyConsent';
 import { getCurrentGeo, isNative, pickNativeImage } from '@/lib/native';
 
 const emptyItem = () => ({ name: '', quantity: 1, unit_price: '' });
@@ -138,19 +139,22 @@ export default function SubCategory() {
     }
   };
 
-  // Capture geolocation (callable + auto on mount)
+  // Location is collected only after an explicit action and permission.
   const captureLocation = async () => {
+    try {
+      if (!await requestLocationLookupConsent({ purpose: 'Optional current location for this expense.' })) {
+        toast.info('Location sharing is off. You can type the route or address manually.');
+        return;
+      }
+    } catch (error) { toast.error(error.userMessage || error.message); return; }
+
     setGeo((g) => ({ ...g, status: 'loading' }));
     const p = await getCurrentGeo({ timeout: 10000, maximumAge: 30000 });
+    if (!isLocationLookupAllowed()) { setGeo({ lat: null, lng: null, status: 'idle' }); return; }
     if (p) setGeo({ lat: p.lat, lng: p.lng, status: 'ok' });
     else setGeo({ lat: null, lng: null, status: 'denied' });
   };
 
-  // Auto-capture location on first render
-  useEffect(() => {
-    captureLocation();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   // Items helpers
   const updateItem = (idx, patch) =>
@@ -167,6 +171,13 @@ export default function SubCategory() {
   // AI scan
   const processAiFile = async (file) => {
     if (!file) return;
+    try {
+      if (!await requestAiConsent({ purpose: 'Optional expense item detection from your selected image.' })) {
+        toast.info('AI sharing is off. Please enter the items manually.');
+        return;
+      }
+    } catch (error) { toast.error(error.userMessage || error.message); return; }
+
     setPreview(URL.createObjectURL(file));
     setAiScanning(true);
     setAiOpen(true);
@@ -226,13 +237,20 @@ export default function SubCategory() {
       sub_category: serviceType,
       items: cleaned,
       notes: notes?.trim() || '',
-      prefill_geo: geo.status === 'ok' ? { lat: geo.lat, lng: geo.lng } : null,
+      prefill_geo: isLocationLookupAllowed() && geo.status === 'ok' ? { lat: geo.lat, lng: geo.lng } : null,
     }));
     nav('/app/pay');
   };
 
   // -------- Notes voice recording --------
   const startNotesRec = async () => {
+    try {
+      if (!await requestAiConsent({ purpose: 'Optional voice transcription for your expense notes.' })) {
+        toast.info('Voice AI is off. You can type notes manually.');
+        return;
+      }
+    } catch (error) { toast.error(error.userMessage || error.message); return; }
+
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
       toast.error('Voice recording not supported');
       return;
@@ -600,7 +618,7 @@ export default function SubCategory() {
             data-testid="enable-gps-btn"
             className="press-down h-9 px-3 rounded-full bg-brand text-white text-xs font-semibold hover:bg-[#1858CC]"
           >
-            Enable GPS
+            Use current location
           </button>
         )}
         {geo.status === 'ok' && (
@@ -608,7 +626,7 @@ export default function SubCategory() {
             onClick={captureLocation}
             data-testid="refresh-gps-btn"
             className="press-down h-9 w-9 grid place-items-center rounded-full border border-soft hover:border-navy"
-            title="Refresh location"
+            title="Use current location" aria-label="Use current location"
           >
             <RefreshCw className="w-3.5 h-3.5 text-slate-500" />
           </button>

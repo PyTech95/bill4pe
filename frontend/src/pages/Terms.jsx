@@ -15,7 +15,7 @@ export default function Terms() {
       <P>
         BILL4PE lets you capture expenses, detect items from photos using AI, scan UPI QR
         codes, record payment details, and generate professional PDF invoices for corporate
-        reimbursement. Wallet recharge in version 1 is currently in mock/test mode.
+        reimbursement. Available payments are processed by the configured payment provider; service charges are disclosed before confirmation.
       </P>
 
       <H2>2. Eligibility</H2>
@@ -70,7 +70,7 @@ export default function Terms() {
       <P>
         BILL4PE is NOT a payment system or PSP. You pay the merchant directly in your
         installed UPI app (GPay, PhonePe, Paytm, BharatPe, BHIM, etc.) and upload the
-        payment receipt here for automatic verification. The actual money transfer
+        payment receipt for optional AI checks or human review. Receipt checks do not confirm bank settlement. The actual money transfer
         happens entirely within your UPI app and the NPCI rails. We only
         capture the transaction details verified from your receipt after the payment completes.
       </P>
@@ -101,7 +101,7 @@ export default function Terms() {
 
       <H2>12. Termination</H2>
       <UL>
-        <li>You can delete your account at any time via the app or by emailing us.</li>
+        <li>You can delete your account at any time via the app through Profile, including before PIN setup. You may also contact Support for help.</li>
         <li>We may suspend or terminate accounts that violate these Terms.</li>
         <li>On termination, your right to use the Service ends but accrued rights
             (e.g. invoices already generated and downloaded) survive.</li>

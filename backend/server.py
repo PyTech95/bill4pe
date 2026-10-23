@@ -3,6 +3,9 @@
 Real logic lives in `core/`, `services/`, and `routers/`. This file only wires
 the app together: CORS, the `/api` umbrella router, and lifecycle hooks.
 """
+import asyncio
+from contextlib import suppress
+
 from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -10,6 +13,9 @@ from core.config import CORS_ORIGINS
 from core.db import client
 from core.ratelimit import RateLimitMiddleware
 from core.security import now_iso
+from core.logging_filters import install_query_redaction
+
+install_query_redaction()
 
 from routers import (
     auth as auth_router,
@@ -29,12 +35,14 @@ from routers import (
     webhooks as webhooks_router,
     admin_payments as admin_payments_router,
     manual_pay as manual_pay_router,
+    apple_iap as apple_iap_router,
+    privacy as privacy_router,
 )
 from core.seed import seed_super_admin
 
 app = FastAPI(title="BILL4PE API")
 
-api = APIRouter(prefix="/api")
+api = APIRouter()
 api.include_router(auth_router.router)
 api.include_router(referrals_router.router)
 api.include_router(ai_router.router)
@@ -52,6 +60,8 @@ api.include_router(health_router.router)
 api.include_router(webhooks_router.router)
 api.include_router(admin_payments_router.router)
 api.include_router(manual_pay_router.router)
+api.include_router(apple_iap_router.router)
+api.include_router(privacy_router.router)
 
 
 @api.get("/")
@@ -59,7 +69,19 @@ async def root():
     return {"app": "BILL4PE", "status": "ok", "time": now_iso()}
 
 
-app.include_router(api)
+@api.get("/version")
+async def api_version():
+    from core.api_contract import legacy_api_compat_enabled
+    return {"app": "BILL4PE", "contracts": ["legacy", "v2"],
+            "legacy_compat_enabled": legacy_api_compat_enabled(),
+            "shared_accounts_and_ledger": True}
+
+
+# One service, one database, one ledger and one set of lifecycle workers.
+# Older installed clients retain their URL and payload contracts; updated
+# clients opt into v2. Signed v2/iOS sessions cannot downgrade via /api.
+app.include_router(api, prefix="/api", include_in_schema=False)
+app.include_router(api, prefix="/api/v2")
 
 app.add_middleware(
     CORSMiddleware,
@@ -71,6 +93,19 @@ app.add_middleware(
 
 # Basic brute-force / abuse protection on auth + payment routes.
 app.add_middleware(RateLimitMiddleware)
+
+
+@app.on_event("startup")
+async def init_apple_iap():
+    from core.config import logger
+    from services import apple_iap
+    try:
+        await apple_iap.initialize()
+    except Exception:
+        # Preserve web/Android availability while the Apple catalog remains
+        # disabled. Never advertise purchases after config/index initialization
+        # failed, and log the error prominently for deployment operators.
+        logger.exception("Apple IAP is unavailable: verifier/index initialization failed")
 
 
 @app.on_event("startup")
@@ -169,6 +204,29 @@ async def backfill_legacy_corporate():
         logger.info(f"Backfilled {count} legacy corporate users with company_id + role=admin")
 
 
+async def _deletion_maintenance():
+    from services.account_deletion import resume_pending_deletions
+    from core.config import logger
+    while True:
+        try:
+            await resume_pending_deletions()
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.error("Account deletion cleanup is pending; maintenance will retry.")
+        await asyncio.sleep(300)
+
+
+@app.on_event("startup")
+async def start_deletion_maintenance():
+    app.state.deletion_maintenance = asyncio.create_task(_deletion_maintenance())
+
+
 @app.on_event("shutdown")
 async def shutdown():
+    task = getattr(app.state, "deletion_maintenance", None)
+    if task:
+        task.cancel()
+        with suppress(asyncio.CancelledError):
+            await task
     client.close()

@@ -1,11 +1,13 @@
 """Corporate / B2B endpoints: company info, employee management, approvals, wallet."""
 import secrets
+import os
+import math
 import string
 import uuid
 from datetime import datetime, timezone, timedelta
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 
 from core.db import db
 from core.models import (
@@ -22,7 +24,7 @@ router = APIRouter(tags=["company"])
 async def _require_admin(user):
     if user.get("role") != "admin" or not user.get("company_id"):
         raise HTTPException(403, "Only corporate admins can access this resource")
-    company = await db.companies.find_one({"id": user["company_id"]}, {"_id": 0})
+    company = await db.companies.find_one({"id": user["company_id"]}, {"_id": 0, "wallet_fee_debits": 0})
     if not company:
         raise HTTPException(404, "Company not found")
     return company
@@ -99,7 +101,7 @@ def _month_iso_prefix() -> str:
 async def company_me(user=Depends(get_current_user)):
     company = await _require_admin(user)
     # KPIs
-    emp_count = await db.users.count_documents({"company_id": company["id"], "role": "employee"})
+    emp_count = await db.users.count_documents({"company_id": company["id"], "role": "employee", "is_deleted": {"$ne": True}})
     pending = await db.expenses.count_documents({
         "company_id": company["id"], "approval_status": "pending"
     })
@@ -130,7 +132,7 @@ async def company_me(user=Depends(get_current_user)):
 async def list_employees(user=Depends(get_current_user)):
     company = await _require_admin(user)
     cursor = db.users.find(
-        {"company_id": company["id"], "role": {"$in": ["employee", "invited"]}},
+        {"company_id": company["id"], "role": {"$in": ["employee", "invited"]}, "is_deleted": {"$ne": True}},
         {"_id": 0, "password": 0, "wallet_pin_hash": 0},
     ).sort("created_at", -1)
     out = []
@@ -146,7 +148,7 @@ async def create_employee(body: EmployeeCreate, user=Depends(get_current_user)):
     limit = company.get("employee_limit")
     if limit:
         count = await db.users.count_documents({
-            "company_id": company["id"], "role": {"$in": ["employee", "invited"]}
+            "company_id": company["id"], "role": {"$in": ["employee", "invited"]}, "is_deleted": {"$ne": True}
         })
         if count >= int(limit):
             raise HTTPException(400, f"Employee limit reached ({limit}). Upgrade plan to add more.")
@@ -196,7 +198,7 @@ async def invite_employee(body: EmployeeInvite, user=Depends(get_current_user)):
     limit = company.get("employee_limit")
     if limit:
         count = await db.users.count_documents({
-            "company_id": company["id"], "role": {"$in": ["employee", "invited"]}
+            "company_id": company["id"], "role": {"$in": ["employee", "invited"]}, "is_deleted": {"$ne": True}
         })
         if count >= int(limit):
             raise HTTPException(400, f"Employee limit reached ({limit}). Upgrade plan to add more.")
@@ -278,8 +280,11 @@ async def remove_employee(eid: str, user=Depends(get_current_user)):
         raise HTTPException(404, "Employee not found")
     if emp.get("role") == "admin":
         raise HTTPException(400, "Cannot remove the admin account")
-    await db.users.delete_one({"id": eid})
-    return {"ok": True}
+    from services.account_deletion import erase_account
+    try:
+        return await erase_account(eid, database=db)
+    except Exception:
+        raise HTTPException(503, "The employee account is disabled. Deletion cleanup is pending and will be retried automatically.")
 
 
 # ----------------- accept invite (public) -----------------
@@ -305,7 +310,7 @@ async def invite_lookup(token: str):
 
 
 @router.post("/company/invite/accept")
-async def invite_accept(body: AcceptInviteReq):
+async def invite_accept(body: AcceptInviteReq, request: Request):
     inv = await db.users.find_one({"invite_token": body.token, "role": "invited"})
     if not inv:
         raise HTTPException(404, "Invite not found or already used")
@@ -326,7 +331,12 @@ async def invite_accept(body: AcceptInviteReq):
     fresh = await db.users.find_one(
         {"id": inv["id"]}, {"_id": 0, "password": 0, "wallet_pin_hash": 0}
     )
-    return {"token": make_token(inv["id"]), "user": fresh}
+    from core.ios_policy import native_ios_request, ios_company_access
+    platform = "ios" if native_ios_request(request) else None
+    if platform:
+        fresh["ios_organization_access"] = await ios_company_access(fresh)
+    from core.api_contract import modern_request
+    return {"token": make_token(inv["id"], platform, 2 if modern_request(request) else None), "user": fresh}
 
 
 # ----------------- approvals -----------------
@@ -402,13 +412,15 @@ async def company_wallet(user=Depends(get_current_user)):
 
 @router.post("/company/wallet/recharge")
 async def company_recharge(body: WalletRecharge, user=Depends(get_current_user)):
+    if os.getenv("ALLOW_MOCK_RECHARGE", "false").lower() != "true":
+        raise HTTPException(403, "Mock company recharge is disabled. Use a verified organizational payment.")
     company = await _require_admin(user)
-    if body.amount <= 0:
+    if not math.isfinite(body.amount) or body.amount <= 0:
         raise HTTPException(400, "Amount must be positive")
     if body.amount > 100000:
         raise HTTPException(400, "Max recharge per txn is ₹1,00,000")
-    new_bal = round(float(company.get("wallet_balance", 0.0)) + body.amount, 2)
-    await db.companies.update_one({"id": company["id"]}, {"$set": {"wallet_balance": new_bal}})
+    changed = await db.companies.find_one_and_update({"id": company["id"]}, {"$inc": {"wallet_balance": round(body.amount, 2)}}, return_document=True)
+    new_bal = round(float(changed.get("wallet_balance", 0)), 2)
     await db.wallet_txns.insert_one({
         "id": str(uuid.uuid4()),
         "company_id": company["id"],

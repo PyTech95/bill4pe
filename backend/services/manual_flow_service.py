@@ -16,6 +16,7 @@ from core.config import compute_fee_breakdown, logger
 from core.db import db
 from core.security import now_iso, check_pw
 from services import billing_service
+from services.wallet_debits import debit_fee
 
 try:
     from pymongo import ReturnDocument
@@ -95,6 +96,7 @@ def _public(txn: dict) -> dict:
         "payment_session_locked": txn.get("payment_session_locked", False),
         "merchant_payment_status": txn.get("merchant_payment_status"),
         "merchant_verification_status": txn.get("merchant_verification_status"),
+        "processing_method": txn.get("processing_method"),
         "utr_full": _mask_utr(txn.get("utr_full")),
         "utr_last4": txn.get("utr_last4"),
         "proof_status": txn.get("proof_status"),
@@ -128,6 +130,7 @@ _VERIFICATION_PUBLIC_KEYS = (
     "payee_name", "payee_upi", "payer_name", "payer_upi", "bank_name",
     "payment_provider", "amount_matched", "receiver_matched", "duplicate_check",
     "verification_status", "failure_reasons", "verified_at", "created_at",
+    "processing_method",
 )
 
 
@@ -155,6 +158,13 @@ async def first_scan(user, payee_upi, payee_name=None, merchant_amount=None, exp
     if not merchant_amount or float(merchant_amount) <= 0:
         raise ValueError("Merchant/bill amount must be positive")
 
+    # A request body may describe the bill, never which organization's money to
+    # spend. Only the authenticated corporate membership supplies wallet scope.
+    company_id = user.get("company_id") if user.get("user_type") == "corporate" else None
+    if expense_draft is not None:
+        expense_draft = dict(expense_draft)
+        expense_draft["company_id"] = company_id
+
     merchant_amount_paise = int(round(float(merchant_amount) * 100))
     fee_percent = await _fee_percent_for_user(user)
     b = compute_fee_breakdown(merchant_amount_paise, fee_percent)
@@ -169,6 +179,7 @@ async def first_scan(user, payee_upi, payee_name=None, merchant_amount=None, exp
     # second payment/bill attempt.
     protected = await db.manual_transactions.find_one({
         "user_id": user["id"],
+        "company_id": company_id,
         "merchant_verification_status": {"$in": ["verified", "admin_reviewed"]},
         "bill_id": None,
         "state": {"$ne": "cancelled"},
@@ -199,7 +210,7 @@ async def first_scan(user, payee_upi, payee_name=None, merchant_amount=None, exp
     doc = {
         "id": tid,
         "user_id": user["id"],
-        "company_id": (expense_draft or {}).get("company_id") or user.get("company_id"),
+        "company_id": company_id,
         "flow_mode": "manual_upi_double_scan",
         # SINGLE-SCAN flow: one scan locks the merchant and moves straight to
         # "awaiting merchant payment" (no confirm re-scan). The second-scan fields
@@ -401,7 +412,7 @@ async def confirm_payment(user, tid, completed: bool):
 
 # ---------------- 4) Submit proof (receipt screenshot, server-side OCR) ----------------
 async def submit_proof(
-    user, tid, proof_file=None, image_bytes=None, mime=None, proof_record=None
+    user, tid, proof_file=None, image_bytes=None, mime=None, proof_record=None, use_ai=True
 ):
     """Attach and verify a payment proof.
 
@@ -410,19 +421,49 @@ async def submit_proof(
     internal callers/tests; new API traffic never writes a filesystem proof.
     """
     txn = await _owned(user, tid)
-    # Freeze the proof once the fee is paid / receipt is generated (spec §40).
-    if txn.get("fee_status") == "paid" or txn.get("bill_status") == "generated":
-        raise ValueError("Proof is locked — the receipt has already been generated")
+    # An active checkout also binds this receipt: replacing it while payment is
+    # pending would detach captured money from the evidence actually reviewed.
+    if txn.get("fee_status") in ("paid", "pending") or txn.get("bill_status") in ("generated", "generating"):
+        raise ValueError("Proof is locked — fee payment or receipt generation is already in progress")
     if txn.get("merchant_payment_status") not in ("awaiting_payment", "user_confirmed", "proof_submitted", "partial_reference"):
         raise ValueError("This payment session cannot accept a receipt")
     if not image_bytes or not (proof_record or proof_file):
         raise ValueError("Upload a payment receipt screenshot")
 
-    from services import receipt_verify
-    rec = await receipt_verify.verify_receipt(
-        user=user, txn=txn, image_bytes=image_bytes, mime=mime,
-        proof_record=proof_record, proof_file=proof_file,
-    )
+    from services.privacy_consent import ai_processing_allowed, ai_processing_available
+    # The explicit request choice can only narrow the effective API contract.
+    # A stale legacy client cannot override a recorded withdrawal or the user's
+    # manual-review choice; modern/iOS always requires current explicit consent.
+    consented = await ai_processing_allowed(user)
+    available = ai_processing_available(user)
+    if use_ai is True and consented and available:
+        from services import receipt_verify
+        rec = await receipt_verify.verify_receipt(
+            user=user, txn=txn, image_bytes=image_bytes, mime=mime,
+            proof_record=proof_record, proof_file=proof_file,
+        )
+        rec["processing_method"] = "gemini"
+    else:
+        # Store evidence for authorized human review without dispatching any
+        # bytes, merchant details or references to Google/Gemini.
+        rec = {
+            "id": str(uuid.uuid4()), "transaction_id": tid, "user_id": user["id"],
+            "bill_id": txn.get("bill_id"), "receipt_db_id": (proof_record or {}).get("id"),
+            "receipt_storage": (proof_record or {}).get("storage") or ("filesystem" if proof_file else None),
+            "receipt_filename": (proof_record or {}).get("filename"),
+            "receipt_file": proof_file, "verification_status": "review_required",
+            "processing_method": "manual_review", "currency": "INR",
+            "bill_amount_paise": txn.get("merchant_amount_paise"),
+            "payment_status": "unverified", "amount_matched": None,
+            "receiver_matched": None, "duplicate_check": "not_checked",
+            "failure_reasons": [
+                ("AI processing is temporarily unavailable. " if use_ai is True and consented and not available else "AI processing was not selected. ")
+                + "Your receipt is saved for authorized manual review; bank settlement has not been verified."
+            ],
+            "created_at": now_iso(), "verified_at": None,
+        }
+        await db.receipt_verifications.delete_many({"transaction_id": tid})
+        await db.receipt_verifications.insert_one(rec)
     verified = rec["verification_status"] == "verified"
     utr = rec.get("extracted_utr")
     patch = {
@@ -439,6 +480,7 @@ async def submit_proof(
         "proof_uploaded_at": now_iso(),
         "merchant_payment_status": "proof_submitted",
         "merchant_verification_status": rec["verification_status"],
+        "processing_method": rec["processing_method"],
         "state": S_PROOF_SUBMITTED,
         "verification": rec,
         "updated_at": now_iso(),
@@ -451,9 +493,15 @@ async def submit_proof(
         patch["payee_name_snapshot"] = rec["payee_name"]
     if verified:
         patch["fee_status"] = "due"
+    else:
+        patch["fee_status"] = "not_started"
     updated = await db.manual_transactions.find_one_and_update(
-        {"id": tid, "user_id": user["id"]}, {"$set": patch}, return_document=_AFTER,
+        {"id": tid, "user_id": user["id"], "fee_status": {"$nin": ["paid", "pending"]},
+         "bill_status": {"$nin": ["generated", "generating"]}},
+        {"$set": patch}, return_document=_AFTER,
     )
+    if not updated:
+        raise ValueError("Proof is locked — receipt generation has already started")
     return {**_public(updated), "verification": _public_verification(rec)}
 
 
@@ -474,81 +522,43 @@ async def _verify_wallet_pin(user_id: str, pin: str | None) -> None:
         raise ValueError("Incorrect Wallet PIN")
 
 
-async def _debit_wallet_fee(txn) -> str | None:
-    """Debit the configured bill-generation fee exactly once.
-
-    Individual users are charged from their personal wallet. Corporate admins
-    and employees are charged from the central company wallet. The unique ledger
-    key (transaction_id + type) makes retries/concurrent calls idempotent.
-    """
-    tid = txn["id"]
-    fee_paise = int(txn.get("platform_fee_paise") or 0)
-    fee_rupees = round(fee_paise / 100, 2)
-
-    existing = await db.wallet_ledger.find_one({"transaction_id": tid, "type": "bill4pe_service_fee"})
-    if existing:
-        return "already"
-
+async def _validated_wallet_company(txn, user=None):
     uid = txn["user_id"]
-    cid = txn.get("company_id")
-    is_corporate = bool(cid)
+    if user is not None and user.get("id") != uid:
+        raise ValueError("Transaction belongs to another user")
+    account = await db.users.find_one({"id": uid})
+    if not account:
+        raise ValueError("User not found")
+    company_id = account.get("company_id") if account.get("user_type") == "corporate" else None
+    if (txn.get("company_id") or None) != (company_id or None):
+        raise ValueError("This transaction's company wallet is not authorized for your account. Start a new bill.")
+    return company_id
 
-    if is_corporate:
-        company = await db.companies.find_one({"id": cid})
-        if not company:
-            raise ValueError("Company not found")
-        bal_paise = int(round(float(company.get("wallet_balance", 0.0)) * 100))
-        if bal_paise < fee_paise:
-            return "insufficient"
-        debited = await db.companies.find_one_and_update(
-            {"id": cid, "wallet_balance": {"$gte": fee_rupees}},
-            {"$inc": {"wallet_balance": -fee_rupees}},
-            return_document=_AFTER,
-        )
-    else:
-        u = await db.users.find_one({"id": uid})
-        bal_paise = int(round(float((u or {}).get("wallet_balance", 0.0)) * 100))
-        if bal_paise < fee_paise:
-            return "insufficient"
-        debited = await db.users.find_one_and_update(
-            {"id": uid, "wallet_balance": {"$gte": fee_rupees}},
-            {"$inc": {"wallet_balance": -fee_rupees}},
-            return_document=_AFTER,
-        )
 
-    if not debited:
-        return "insufficient"
+def _require_approved_proof(txn):
+    """Paying Bill4Pe's fee never approves an unchecked merchant receipt."""
+    if (txn.get("proof_status") not in ("proof_submitted", "partial_reference")
+            or txn.get("merchant_verification_status") not in ("verified", "admin_reviewed")):
+        raise ValueError("Payment receipt must be checked or reviewed before paying the generation fee")
 
-    ledger_id = str(uuid.uuid4())
-    ledger = {
-        "ledger_id": ledger_id, "transaction_id": tid, "type": "bill4pe_service_fee",
-        "amount_paise": -fee_paise, "balance_before_paise": bal_paise,
-        "balance_after_paise": bal_paise - fee_paise, "created_at": now_iso(),
-    }
-    if is_corporate:
-        ledger["company_id"] = cid
-        ledger["user_id"] = uid
-    else:
-        ledger["user_id"] = uid
-    try:
-        await db.wallet_ledger.insert_one(ledger)
-    except DuplicateKeyError:
-        # Another worker won the ledger claim: refund this duplicate debit.
-        if is_corporate:
-            await db.companies.update_one({"id": cid}, {"$inc": {"wallet_balance": fee_rupees}})
-        else:
-            await db.users.update_one({"id": uid}, {"$inc": {"wallet_balance": fee_rupees}})
-        return "already"
 
-    wallet_txn = {
-        "id": str(uuid.uuid4()), "user_id": uid, "type": "debit",
-        "amount": fee_rupees, "reason": f"Bill Generation Charges ({tid})", "created_at": now_iso(),
-    }
-    if is_corporate:
-        wallet_txn["company_id"] = cid
-    await db.wallet_txns.insert_one(wallet_txn)
-    await db.manual_transactions.update_one({"id": tid}, {"$set": {"wallet_ledger_id": ledger_id}})
-    return "paid"
+async def _debit_wallet_fee(txn, user=None) -> str:
+    """Atomically commit balance + operation marker; repair audits on retries."""
+    cid = await _validated_wallet_company(txn, user)
+    result = await debit_fee(
+        collection="companies" if cid else "users", wallet_id=cid or txn["user_id"],
+        operation_key=f"manual:{txn['id']}", transaction_id=txn["id"],
+        user_id=txn["user_id"], company_id=cid,
+        fee_paise=int(txn.get("platform_fee_paise") or 0),
+        fee_percent=txn.get("platform_fee_percent_snapshot"),
+        reason=f"Bill Generation Charges ({txn['id']})", database=db,
+    )
+    if result["status"] != "insufficient":
+        await db.manual_transactions.update_one({"id": txn["id"], "user_id": txn["user_id"]}, {"$set": {
+            "wallet_ledger_id": result["ledger_id"],
+            "platform_fee_paise": result["fee_paise"],
+        }})
+    return result["status"]
 
 
 # ---------------- 6) Generate receipt (wallet-first) ----------------
@@ -564,13 +574,15 @@ async def generate_receipt(user, tid, wallet_pin: str | None = None):
     if txn.get("merchant_verification_status") not in ("verified", "admin_reviewed"):
         raise ValueError("Payment is not verified yet — upload a clear receipt that matches the bill amount and payee")
 
+    await _validated_wallet_company(txn, user)
+
     if txn.get("fee_status") != "paid":
         # Personal-wallet payments require the user's 4-digit Wallet PIN.
         # Corporate bills debit the central company wallet and therefore do not
         # ask an employee for a personal Wallet PIN.
         if int(txn.get("platform_fee_paise") or 0) > 0 and not txn.get("company_id"):
             await _verify_wallet_pin(user["id"], wallet_pin)
-        res = await _debit_wallet_fee(txn)
+        res = await _debit_wallet_fee(txn, user)
         if res in ("paid", "already"):
             await db.manual_transactions.update_one(
                 {"id": tid}, {"$set": {"fee_status": "paid", "fee_payment_method": "wallet",
@@ -625,6 +637,9 @@ async def _make_receipt(txn, user) -> dict:
         return {"bill_id": existing.get("bill_id"), "expense_id": existing.get("id"), "existing": True}
 
     current = await db.manual_transactions.find_one({"id": tid}) or txn
+    _require_approved_proof(current)
+    if current.get("fee_status") != "paid":
+        raise ValueError("Pay the bill-generation fee before creating the receipt")
     # A prior worker may still be generating. Give it a short chance to finish.
     if current.get("bill_status") == "generating":
         for _ in range(16):
@@ -666,7 +681,10 @@ async def _make_receipt(txn, user) -> dict:
 
     # Atomic generation claim. Retries are allowed only from pending/failed.
     claim = await db.manual_transactions.find_one_and_update(
-        {"id": tid, "bill_status": {"$in": ["pending", "generation_failed"]}, "fee_status": "paid"},
+        {"id": tid, "bill_status": {"$in": ["pending", "generation_failed"]}, "fee_status": "paid",
+         "proof_status": {"$in": ["proof_submitted", "partial_reference"]},
+         "merchant_verification_status": {"$in": ["verified", "admin_reviewed"]},
+         "state": {"$ne": "cancelled"}},
         {"$set": {"bill_status": "generating", "state": S_FEE_PAID,
                   "generation_started_at": now_iso(), "generation_error": None, "updated_at": now_iso()}},
         return_document=_AFTER,
@@ -694,7 +712,7 @@ async def _make_receipt(txn, user) -> dict:
             "document_title": "BILL4PE DIGITAL SELF INVOICE",
             "merchant_name": txn.get("payee_name_snapshot"),
             "merchant_upi": txn.get("payee_upi_snapshot"),
-            "merchant_payment_status_label": "Payment Verified via Receipt",
+            "merchant_payment_status_label": "Receipt checked by Bill4Pe; bank settlement not verified",
             "customer_name": user.get("name"),
             "customer_email": user.get("email"),
             "items": [{
@@ -773,6 +791,7 @@ async def create_fee_order(user, tid):
     txn = await _owned(user, tid)
     if txn.get("fee_status") == "paid":
         return {"already_paid": True, **_public(txn)}
+    _require_approved_proof(txn)
     if not razorpay_service.enabled():
         raise ValueError("Razorpay not configured — top up the wallet instead")
     fee_paise = int(txn.get("platform_fee_paise") or 0)
@@ -780,6 +799,22 @@ async def create_fee_order(user, tid):
         raise ValueError("No fee due")
     fee_paise = max(100, fee_paise)
     session_id = f"FEE-{tid}"
+    # Duplicate taps reuse the existing bound checkout; they must not create two
+    # independently payable orders for the same approved receipt.
+    if txn.get("fee_status") == "pending" and txn.get("razorpay_fee_order_id"):
+        prior = await db.payment_orders.find_one({
+            "order_id": txn["razorpay_fee_order_id"], "user_id": user["id"],
+            "purpose": "bill_fee", "manual_transaction_id": tid,
+        })
+        if prior and prior.get("amount_paise") == fee_paise:
+            if any("manual_" + key in prior and prior["manual_" + key] != txn.get(key)
+                   for key in ("proof_db_id", "proof_file")):
+                raise ValueError("The pending fee order belongs to a different receipt. Contact support before paying.")
+            return {"fee_payment_session_id": session_id,
+                    "razorpay_order_id": prior["order_id"], "amount_paise": fee_paise,
+                    "amount": round(fee_paise / 100, 2), "razorpay_key_id": razorpay_service.key_id(),
+                    "currency": "INR", "already_pending": True}
+    proof_snapshot = {key: txn.get(key) for key in ("proof_db_id", "proof_file", "proof_status", "merchant_verification_status")}
     order = razorpay_service.create_order(
         fee_paise, receipt=f"fee_{tid[:20]}",
         notes={"transaction_id": tid, "purpose": "bill_fee", "fee_session": session_id, "user_id": user["id"]},
@@ -792,12 +827,24 @@ async def create_fee_order(user, tid):
             "purpose": "bill_fee", "amount": round(fee_paise / 100, 2), "amount_paise": fee_paise,
             "payment_status": "created", "status": "created",
             "manual_transaction_id": tid, "created_at": now_iso(),
+            "manual_proof_db_id": txn.get("proof_db_id"), "manual_proof_file": txn.get("proof_file"),
         }}, upsert=True,
     )
-    await db.manual_transactions.update_one({"id": tid}, {"$set": {
+    claimed = await db.manual_transactions.update_one({
+        "id": tid, "user_id": user["id"], "fee_status": txn.get("fee_status"),
+        "bill_status": {"$nin": ["generated", "generating"]}, "state": {"$ne": "cancelled"},
+        **proof_snapshot,
+    }, {"$set": {
         "razorpay_fee_order_id": order["id"], "fee_payment_session_id": session_id,
         "fee_status": "pending", "state": S_FEE_PENDING, "updated_at": now_iso(),
     }})
+    if not claimed.matched_count:
+        # Creating an unpaid provider order does not charge the user. Do not
+        # expose it as checkout when its approved proof changed in the meantime.
+        await db.payment_orders.update_one({"order_id": order["id"]}, {"$set": {
+            "status": "cancelled", "payment_status": "cancelled", "updated_at": now_iso(),
+        }})
+        raise ValueError("The receipt or fee changed. Refresh before starting checkout.")
     return {
         "fee_payment_session_id": session_id,
         "razorpay_order_id": order["id"],
@@ -810,28 +857,71 @@ async def create_fee_order(user, tid):
 
 async def verify_fee_payment(user, tid, order_id, payment_id, signature):
     from services import razorpay_service
+    from services.wallet_debits import money_paise
     txn = await _owned(user, tid)
     if txn.get("fee_status") == "paid":
         if txn.get("bill_id"):
             return {"generated": True, **_public(txn)}
         # Checkout callback may be repeated after an interrupted generation. The
         # fee is already safe/paid, so retry ONLY bill creation and never charge again.
+        _require_approved_proof(txn)
         bill = await _make_receipt(txn, user)
         fresh = await db.manual_transactions.find_one({"id": tid})
         return {"generated": bool(bill.get("bill_id")), "bill_id": bill.get("bill_id"), **_public(fresh)}
-    if txn.get("razorpay_fee_order_id") and txn["razorpay_fee_order_id"] != order_id:
+    # A checkout signature proves the provider signed an order/payment pair; it
+    # does NOT prove that this user's bill owns the payment. Only accept an order
+    # previously created and bound by create_fee_order for this exact transaction.
+    if (not txn.get("razorpay_fee_order_id") or txn["razorpay_fee_order_id"] != order_id
+            or txn.get("fee_payment_session_id") != f"FEE-{tid}"):
         raise ValueError("Fee order does not match this transaction")
+    expected_paise = int(txn.get("platform_fee_paise") or 0)
+    if expected_paise <= 0:
+        raise ValueError("No fee is due for this transaction")
+    expected_paise = max(100, expected_paise)
+    order_query = {"order_id": order_id, "user_id": user["id"], "purpose": "bill_fee",
+                   "manual_transaction_id": tid, "bill_expense_id": None}
+    order = await db.payment_orders.find_one(order_query)
+    if not order:
+        raise ValueError("Fee payment order is not bound to this user's transaction")
+    _require_approved_proof(txn)
+    for key in ("proof_db_id", "proof_file"):
+        bound = "manual_" + key
+        if bound in order and order[bound] != txn.get(key):
+            raise ValueError("Fee payment order belongs to a different receipt")
+    if (order.get("amount_paise") != expected_paise
+            or money_paise(order.get("amount")) != expected_paise):
+        raise ValueError("Fee payment amount does not match this transaction")
+    if ((order.get("payment_status") == "captured" or order.get("status") == "paid")
+            and order.get("razorpay_payment_id") not in (None, payment_id)):
+        raise ValueError("Fee order has already been settled with a different payment")
     if not razorpay_service.verify_checkout_signature(order_id, payment_id, signature):
         raise ValueError("Fee payment verification failed")
-    await db.manual_transactions.update_one({"id": tid, "fee_status": {"$ne": "paid"}}, {"$set": {
+    # Claim the already-bound provider order first. This is retry-safe if the
+    # process exits before the manual transaction's paid checkpoint is written.
+    claim = await db.payment_orders.update_one(
+        {**order_query, "amount_paise": expected_paise, "$or": [
+            {"razorpay_payment_id": None}, {"razorpay_payment_id": payment_id},
+            {"payment_status": {"$ne": "captured"}, "status": {"$ne": "paid"}},
+        ]},
+        {"$set": {"payment_status": "captured", "status": "paid",
+                  "razorpay_payment_id": payment_id, "paid_at": now_iso()}},
+    )
+    if not claim.matched_count:
+        raise ValueError("Fee payment is already settled or its transaction binding changed")
+    marked = await db.manual_transactions.update_one(
+        {"id": tid, "user_id": user["id"], "razorpay_fee_order_id": order_id,
+         "fee_payment_session_id": f"FEE-{tid}", "fee_status": {"$ne": "paid"},
+         "proof_db_id": txn.get("proof_db_id"), "proof_file": txn.get("proof_file"),
+         "proof_status": {"$in": ["proof_submitted", "partial_reference"]},
+         "merchant_verification_status": {"$in": ["verified", "admin_reviewed"]}}, {"$set": {
         "fee_status": "paid", "fee_payment_method": "razorpay",
         "razorpay_fee_payment_id": payment_id, "state": S_FEE_PAID, "updated_at": now_iso(),
-    }})
-    await db.payment_orders.update_one(
-        {"order_id": order_id},
-        {"$set": {"payment_status": "captured", "status": "paid", "razorpay_payment_id": payment_id, "paid_at": now_iso()}},
+    }},
     )
-    bill = await _make_receipt(await db.manual_transactions.find_one({"id": tid}), user)
+    fresh = await _owned(user, tid)
+    if not marked.matched_count and fresh.get("fee_status") != "paid":
+        raise ValueError("The fee order changed. Your payment is recorded; retry with the original transaction.")
+    bill = await _make_receipt(fresh, user)
     fresh = await db.manual_transactions.find_one({"id": tid})
     return {"generated": True, "bill_id": bill.get("bill_id"), **_public(fresh)}
 

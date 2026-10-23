@@ -23,6 +23,7 @@ from services.llm import (
     has_gemini,
 )
 from services.audio import to_mp3
+from services.privacy_consent import require_ai_consent
 from services.prompts import (
     RECEIPT_PROMPT,
     UTR_EXTRACT_PROMPT,
@@ -197,6 +198,7 @@ def _ai_error(exc: Exception, fallback_msg: str) -> HTTPException:
 
 @router.post("/ai/detect-items")
 async def detect_items(category: str = "food", file: UploadFile = File(...), user=Depends(get_current_user)):
+    await require_ai_consent(user)
     if not has_gemini():
         raise HTTPException(500, "AI key not configured (GEMINI_API_KEY)")
     raw = await file.read()
@@ -236,6 +238,7 @@ async def detect_items(category: str = "food", file: UploadFile = File(...), use
 @router.post("/ai/suggest-items")
 async def suggest_items(payload: dict, user=Depends(get_current_user)):
     """Suggest item names for manual entry autocomplete."""
+    await require_ai_consent(user)
     if not has_gemini():
         return {"suggestions": []}
     category = payload.get("category", "food")
@@ -262,6 +265,7 @@ async def suggest_items(payload: dict, user=Depends(get_current_user)):
 @router.post("/ai/scan-receipt")
 async def scan_receipt(file: UploadFile = File(...), user=Depends(get_current_user)):
     """OCR a printed receipt photo into structured expense data."""
+    await require_ai_consent(user)
     if not has_gemini():
         raise HTTPException(500, "AI key not configured (GEMINI_API_KEY)")
     raw = await file.read()
@@ -328,6 +332,7 @@ async def extract_utr(file: UploadFile = File(...), user=Depends(get_current_use
     Degrades gracefully: on AI timeout/overload it returns found=false (the client
     asks the user to upload a clearer receipt) instead of hanging past the gateway limit.
     """
+    await require_ai_consent(user)
     if not has_gemini():
         raise HTTPException(500, "AI key not configured (GEMINI_API_KEY)")
     raw = await file.read()
@@ -378,6 +383,7 @@ async def extract_utr(file: UploadFile = File(...), user=Depends(get_current_use
 @router.post("/voice/expense-text")
 async def voice_expense_text(payload: dict, user=Depends(get_current_user)):
     """Parse browser speech-to-text into the same structured expense draft."""
+    await require_ai_consent(user)
     transcript = str((payload or {}).get("transcript", "")).strip()
     if not transcript:
         raise HTTPException(422, "No speech text was captured. Please speak again.")
@@ -399,6 +405,7 @@ async def voice_expense(
     authoritative when it succeeds, but a device/browser transcription is never lost
     if audio transcoding or AI audio processing fails.
     """
+    await require_ai_consent(user)
     raw = await file.read()
     hint = (transcript_hint or "").strip()
     if not raw:

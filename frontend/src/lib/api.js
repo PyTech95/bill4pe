@@ -1,7 +1,9 @@
 import axios from 'axios';
+import { modernApiBase } from './apiContract';
+import { configurePrivacyConsentClient, ensurePrivacyConsentForRequest, invalidatePrivacyConsent } from './privacyConsent';
 
 const BACKEND_URL = String(process.env.REACT_APP_BACKEND_URL || '').trim().replace(/\/+$/, '');
-export const API = BACKEND_URL ? `${BACKEND_URL}/api` : '/api';
+export const API = modernApiBase(BACKEND_URL);
 
 if (!BACKEND_URL && typeof window !== 'undefined' && (window.location.protocol === 'capacitor:' || window.location.hostname === 'localhost')) {
   console.error('BILL4PE: REACT_APP_BACKEND_URL is missing. Set frontend/.env before building the mobile app.');
@@ -9,10 +11,12 @@ if (!BACKEND_URL && typeof window !== 'undefined' && (window.location.protocol =
 
 const api = axios.create({ baseURL: API });
 
-api.interceptors.request.use((config) => {
+configurePrivacyConsentClient(api);
+
+api.interceptors.request.use(async (config) => {
   const token = localStorage.getItem('bill4pe_token');
   if (token) config.headers.Authorization = `Bearer ${token}`;
-  return config;
+  return ensurePrivacyConsentForRequest(config);
 });
 
 api.interceptors.response.use(
@@ -26,6 +30,7 @@ api.interceptors.response.use(
     // that do `toast.error(err.response.data.detail)` never crash React with an
     // object/array child (422 validation errors return an array of objects).
     const d = err?.response?.data?.detail;
+    if (d?.code === 'AI_CONSENT_REQUIRED') invalidatePrivacyConsent();
     if (d != null && typeof d !== 'string') {
       let msg;
       if (Array.isArray(d)) {

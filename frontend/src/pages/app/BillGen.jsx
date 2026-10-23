@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger, SheetDescription,
@@ -31,17 +31,23 @@ export default function BillGen() {
     }).catch(() => {});
   }, []);
 
-  const load = async () => {
+  const load = useCallback(async (signal) => {
     try {
-      const { data } = await api.get(`/expenses/${id}`);
-      setExpense(data);
+      const { data } = await api.get(`/expenses/${id}`, { signal });
+      if (!signal?.aborted) setExpense(data);
     } catch {
-      toast.error('Expense not found');
-      nav('/app/dashboard');
+      if (!signal?.aborted) {
+        toast.error('Expense not found');
+        nav('/app/dashboard');
+      }
     }
-  };
+  }, [id, nav]);
 
-  useEffect(() => { load(); /* eslint-disable-next-line */ }, [id]);
+  useEffect(() => {
+    const controller = new AbortController();
+    load(controller.signal);
+    return () => controller.abort();
+  }, [load]);
 
   // Pick a sensible default fee method when the sheet opens: wallet if funded,
   // otherwise the QR/Razorpay option (when online payment is enabled).
@@ -192,7 +198,7 @@ export default function BillGen() {
               className="press-down w-full h-12 mt-6 bg-brand text-white hover:bg-[#1858CC] rounded-full font-semibold"
               data-testid="open-generate-sheet-btn"
             >
-              <FileText className="w-4 h-4 mr-2" />Generate Official Bill
+              <FileText className="w-4 h-4 mr-2" />Generate Self Invoice
             </Button>
           </SheetTrigger>
           <SheetContent side="bottom" className="rounded-t-3xl border-0 px-5 pb-8 pt-7">
@@ -200,7 +206,7 @@ export default function BillGen() {
               <div className="inline-flex items-center gap-1 self-start text-[10px] uppercase tracking-wider bg-lime text-navy px-2 py-0.5 rounded-full font-bold">
                 <Sparkles className="w-3 h-3" /> Premium
               </div>
-              <SheetTitle className="font-display text-2xl text-navy mt-2">Generate official bill</SheetTitle>
+              <SheetTitle className="font-display text-2xl text-navy mt-2">Generate self invoice</SheetTitle>
               <SheetDescription className="text-slate-500">
                 A professional PDF invoice ready for corporate reimbursement.
               </SheetDescription>
@@ -321,7 +327,7 @@ export default function BillGen() {
                     : (<><FileText className="w-4 h-4 mr-2" />Generate bill</>)}
                 </Button>
                 <p className="text-[11px] text-slate-400 text-center mt-2 leading-snug">
-                  Your official PDF bill will be generated instantly.
+                  Your self-generated PDF invoice will be generated instantly.
                 </p>
               </>
             )}
@@ -335,7 +341,7 @@ export default function BillGen() {
             <div className="text-[10px] uppercase tracking-wider text-white/70 font-bold">Bill ID</div>
             <div className="font-mono font-bold text-white text-lg" data-testid="bill-id">{expense.bill_id}</div>
           </div>
-          <BillActions key={expense.id || id} expense={{ ...expense, id: expense.id || id }} />
+          <BillActions key={`${expense.id || id}:${user?.id || ''}`} expense={{ ...expense, id: expense.id || id }} />
           <button
             onClick={() => nav('/app/dashboard')}
             className="w-full h-12 text-slate-500 underline text-sm"

@@ -1,17 +1,16 @@
 """Consolidated multi-bill expense reports for reimbursement submissions."""
 import io
 import uuid
-from typing import Optional
 
-import jwt
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials
+from typing import Optional
 
-from core.config import JWT_SECRET
 from core.db import db
 from core.models import ReportCreate
 from core.security import bearer, get_current_user, now_iso
+from services.document_auth import authenticate_document, document_headers
 from services.pdf import build_report_pdf
 
 router = APIRouter(tags=["reports"])
@@ -54,19 +53,10 @@ async def list_reports(user=Depends(get_current_user)):
 
 
 @router.get("/reports/{rid}/pdf")
-async def get_report_pdf(
-    rid: str,
-    token: Optional[str] = None,
-    creds: HTTPAuthorizationCredentials = Depends(bearer),
-):
-    auth_token = creds.credentials if creds else token
-    if not auth_token:
-        raise HTTPException(401, "Not authenticated")
-    try:
-        payload = jwt.decode(auth_token, JWT_SECRET, algorithms=["HS256"])
-        uid = payload["uid"]
-    except jwt.PyJWTError:
-        raise HTTPException(401, "Invalid token")
+async def get_report_pdf(rid: str, request: Request, token: Optional[str] = None,
+                         creds: HTTPAuthorizationCredentials = Depends(bearer)):
+    user, legacy_query = await authenticate_document(request=request, token=token, creds=creds, database=db)
+    uid = user['id']
 
     report = await db.reports.find_one({"id": rid, "user_id": uid}, {"_id": 0})
     if not report:
@@ -75,13 +65,12 @@ async def get_report_pdf(
         {"user_id": uid, "id": {"$in": report["expense_ids"]}}, {"_id": 0}
     ).to_list(200)
     expenses.sort(key=lambda e: e.get("created_at", ""), reverse=False)
-    user = await db.users.find_one({"id": uid}, {"_id": 0})
     pdf_bytes = build_report_pdf(report, expenses, user.get("name", "Customer"))
     fname = f"report-{report['id'][:8]}.pdf"
     return StreamingResponse(
         io.BytesIO(pdf_bytes),
         media_type="application/pdf",
-        headers={"Content-Disposition": f'inline; filename="{fname}"'},
+        headers=document_headers(f'inline; filename="{fname}"', legacy_query=legacy_query),
     )
 
 

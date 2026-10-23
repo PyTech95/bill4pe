@@ -1,5 +1,5 @@
 import React from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { Toaster } from 'sonner';
 import { AuthProvider, useAuth } from '@/lib/auth';
 import { isNative } from '@/lib/native';
@@ -36,6 +36,8 @@ import Referrals from '@/pages/app/Referrals';
 import CompanyDashboard from '@/pages/app/CompanyDashboard';
 import WalletPinSetup from '@/pages/app/WalletPinSetup';
 import AppShell from '@/components/AppShell';
+import LegalLinks from '@/components/LegalLinks';
+import { ConsentDialogs } from '@/components/ConsentDialogs';
 
 
 const RootEntry = () => {
@@ -51,8 +53,9 @@ const Private = ({ children }) => {
 
 const AppAccess = ({ children }) => {
   const { user } = useAuth();
+  const { pathname } = useLocation();
   if (!user) return <Navigate to="/login" replace />;
-  if (user.user_type !== 'corporate' && !user.wallet_pin_set) return <Navigate to="/wallet-pin" replace />;
+  if (user.user_type !== 'corporate' && !user.wallet_pin_set && pathname !== '/app/profile') return <Navigate to="/wallet-pin" replace />;
   return children;
 };
 
@@ -68,6 +71,8 @@ function App() {
     <AuthProvider>
       <BrowserRouter>
         <Toaster position="top-center" richColors />
+        <ConsentDialogs />
+        <LegalLinks authOnly />
         <Routes>
           <Route path="/" element={<RootEntry />} />
           <Route path="/privacy" element={<Privacy />} />

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Plane, MapPin, ArrowRight, Loader2, RefreshCw, Mic, Square,
@@ -14,6 +14,7 @@ import {
 import { toast } from 'sonner';
 import { catByKey } from '@/lib/categories';
 import api from '@/lib/api';
+import { requestAiConsent, requestLocationLookupConsent, isLocationLookupAllowed } from '@/lib/privacyConsent';
 import { getCurrentGeo } from '@/lib/native';
 
 // Map sub-category → merchant nature of business (printed on bill)
@@ -32,6 +33,7 @@ const TRAVEL_NATURE = {
 
 // Reverse-geocode lat/lng → human address using OpenStreetMap Nominatim (free, no key).
 const reverseGeocode = async (lat, lng) => {
+  if (!isLocationLookupAllowed()) return '';
   try {
     const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=14&addressdetails=1`;
     const res = await fetch(url, { headers: { 'Accept-Language': 'en' } });
@@ -59,7 +61,7 @@ export default function TravelSubCategory() {
   const [amount, setAmount] = useState('');
   const [notes, setNotes] = useState('');
 
-  // Pickup geolocation (captured on mount)
+  // Optional pickup location, requested by the user.
   const [pickup, setPickup] = useState({ lat: null, lng: null, status: 'idle' });
 
   // Notes voice recording (reused from food page)
@@ -71,8 +73,16 @@ export default function TravelSubCategory() {
   const fromAutoFilledRef = useRef(false);
 
   const capturePickup = async () => {
+    try {
+      if (!await requestLocationLookupConsent({ purpose: 'Optional current location for this expense.' })) {
+        toast.info('Location sharing is off. You can type the route or address manually.');
+        return;
+      }
+    } catch (error) { toast.error(error.userMessage || error.message); return; }
+
     setPickup((g) => ({ ...g, status: 'loading' }));
     const p = await getCurrentGeo({ timeout: 10000, maximumAge: 60000 });
+    if (!isLocationLookupAllowed()) { setPickup({ lat: null, lng: null, status: 'idle' }); return; }
     if (!p) { setPickup({ lat: null, lng: null, status: 'denied' }); return; }
     const lat = p.lat, lng = p.lng;
     setPickup({ lat, lng, status: 'ok' });
@@ -85,9 +95,8 @@ export default function TravelSubCategory() {
     }
   };
 
-  useEffect(() => { capturePickup(); /* eslint-disable-next-line */ }, []);
 
-  // Capture dropping point GPS just before submit; navigates with full draft.
+  // Manual route entry never requests new GPS coordinates.
   const proceed = () => {
     const amt = Number(amount);
     if (!amt || amt <= 0) { toast.error('Enter the amount you will pay'); return; }
@@ -99,12 +108,12 @@ export default function TravelSubCategory() {
         sub_category: serviceType,
         items: [{ name: tripLabel, quantity: 1, unit_price: amt }],
         notes: notes?.trim() || '',
-        prefill_geo: pickup.status === 'ok' ? { lat: pickup.lat, lng: pickup.lng } : null,
+        prefill_geo: isLocationLookupAllowed() && pickup.status === 'ok' ? { lat: pickup.lat, lng: pickup.lng } : null,
         trip_meta: {
           from_text: fromText.trim(),
           to_text: toText.trim(),
-          pickup_lat: pickup.lat,
-          pickup_lng: pickup.lng,
+          pickup_lat: isLocationLookupAllowed() ? pickup.lat : null,
+          pickup_lng: isLocationLookupAllowed() ? pickup.lng : null,
           drop_lat: drop?.lat ?? null,
           drop_lng: drop?.lng ?? null,
           nature_of_business: TRAVEL_NATURE[serviceType] || 'Travel',
@@ -112,13 +121,18 @@ export default function TravelSubCategory() {
       }));
       nav('/app/pay');
     };
-    getCurrentGeo({ timeout: 7000, maximumAge: 30000 })
-      .then((p) => finish(p ? { lat: p.lat, lng: p.lng } : null))
-      .catch(() => finish(null));
+    finish(null);
   };
 
   // -------- Notes voice recording --------
   const startNotesRec = async () => {
+    try {
+      if (!await requestAiConsent({ purpose: 'Optional voice transcription for your expense notes.' })) {
+        toast.info('Voice AI is off. You can type notes manually.');
+        return;
+      }
+    } catch (error) { toast.error(error.userMessage || error.message); return; }
+
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
       toast.error('Voice recording not supported');
       return;
@@ -233,7 +247,7 @@ export default function TravelSubCategory() {
               {pickup.status === 'ok' && pickup.lat ? (
                 <span className="font-mono">
                   {pickup.lat.toFixed(5)}, {pickup.lng.toFixed(5)}
-                  <span className="ml-1 text-emerald-600 font-semibold">· auto-captured</span>
+                  <span className="ml-1 text-emerald-600 font-semibold">· attached by you</span>
                 </span>
               ) : pickup.status === 'loading' ? (
                 <span className="inline-flex items-center gap-1"><Loader2 className="w-2.5 h-2.5 animate-spin" /> Getting GPS</span>
@@ -340,14 +354,14 @@ export default function TravelSubCategory() {
       </div>
 
       {/* Tiny refresh GPS button (corner) */}
-      {(pickup.status === 'denied' || pickup.status === 'error') && (
+      {pickup.status !== 'loading' && (
         <div className="text-center">
           <button
             onClick={capturePickup}
             data-testid="enable-gps-btn"
             className="press-down inline-flex items-center gap-1.5 h-9 px-3 rounded-full bg-brand text-white text-xs font-semibold hover:bg-[#1858CC]"
           >
-            <RefreshCw className="w-3.5 h-3.5" /> Retry GPS
+            <RefreshCw className="w-3.5 h-3.5" /> Use current location
           </button>
         </div>
       )}

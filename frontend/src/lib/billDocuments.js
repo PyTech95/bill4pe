@@ -72,21 +72,5 @@ export function canSharePdf(blob, filename) {
   } catch { return false; }
 }
 
-export async function shareBillPdf(blob, filename, target = 'share') {
-  const title = `Invoice ${filename.replace(/\.pdf$/, '')}`;
-  if (!isNative()) {
-    // No await before navigator.share: iOS Safari requires the click activation.
-    return navigator.share({ title, files: [new File([blob], filename, { type: 'application/pdf' })] });
-  }
-  const [{ Filesystem, Directory }, { Share }] = await Promise.all([
-    import('@capacitor/filesystem'), import('@capacitor/share'),
-  ]);
-  const { uri } = await Filesystem.writeFile({
-    path: `bill4pe-share/${filename}`, directory: Directory.Cache,
-    data: await blobBase64(blob), recursive: true,
-  });
-  // Cache is FileProvider-shareable on Android. Never share the login token/URL.
-  await Share.share({ title, files: [uri], dialogTitle: target === 'whatsapp'
-    ? 'Choose WhatsApp to send your invoice' : target === 'email'
-      ? 'Choose your email app' : 'Share invoice PDF' });
-}
+// Invoice sharing uses a bounded temporary native cache and never a login URL.
+export { shareInvoicePdf as shareBillPdf, clearSharedInvoiceCache } from './invoiceDocuments';

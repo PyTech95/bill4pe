@@ -1,0 +1,65 @@
+"""Upgrade checks must identify breaking configuration without mutating it."""
+import copy
+import os
+
+os.environ.setdefault("MONGO_URL", "mongodb://127.0.0.1:27017")
+os.environ.setdefault("DB_NAME", "upgrade-preflight-tests")
+os.environ.setdefault("JWT_SECRET", "upgrade-preflight-test-only-long-secret")
+
+import pytest
+from mongomock_motor import AsyncMongoMockClient
+from scripts.check_upgrade import environment_problems, inspect_database
+
+
+def valid_env():
+    return {"MONGO_URL": "mongodb://127.0.0.1:27017", "DB_NAME": "existing_database",
+            "JWT_SECRET": "existing-unique-long-signing-key-for-test", "APP_ENV": "production",
+            "OTP_MODE": "production", "MSG91_AUTH_KEY": "test-only-provider-key"}
+
+
+def test_existing_env_survives_inspection_and_legacy_support_defaults_on():
+    env = valid_env(); before = copy.deepcopy(env)
+    assert environment_problems(env) == []
+    assert env == before and "LEGACY_API_COMPAT_ENABLED" not in env
+
+
+@pytest.mark.parametrize("patch", [
+    {"DB_NAME": "REPLACE_DATABASE"}, {"JWT_SECRET": "short"},
+    {"LEGACY_API_COMPAT_ENABLED": "false"}, {"ALLOW_MOCK_RECHARGE": "true"},
+    {"ROTATE_SUPER_ADMIN_PASSWORD_ON_STARTUP": "true"},
+])
+def test_preflight_stops_before_incompatible_or_surprising_cutover(patch):
+    env = {**valid_env(), **patch}
+    assert environment_problems(env)
+
+
+@pytest.mark.asyncio
+async def test_preflight_uses_existing_runtime_sms_key_without_printing_or_overwriting_it():
+    database = AsyncMongoMockClient().upgrade_preflight
+    await database.users.insert_one({"id": "operator", "is_super_admin": True})
+    await database.app_settings.insert_one({"_id": "runtime", "otp_mode": "production", "otp_api_key": "runtime-private-key"})
+    env = valid_env(); env.pop("MSG91_AUTH_KEY")
+    before = await database.app_settings.find_one({"_id": "runtime"})
+    findings = await inspect_database(database, env)
+    assert not any(status == "FAIL" for status, _ in findings)
+    assert "runtime-private-key" not in repr(findings)
+    assert await database.app_settings.find_one({"_id": "runtime"}) == before
+    assert set(await database.list_collection_names()) == {"users", "app_settings"}
+
+
+@pytest.mark.asyncio
+async def test_production_demo_mode_blocks_upgrade_without_turning_demo_back_on():
+    database = AsyncMongoMockClient().upgrade_preflight
+    await database.users.insert_one({"id": "operator", "is_super_admin": True})
+    await database.app_settings.insert_one({"_id": "runtime", "otp_mode": "development"})
+    findings = await inspect_database(database, valid_env())
+    assert any(status == "FAIL" and "OTP" in message for status, message in findings)
+    assert (await database.app_settings.find_one({"_id": "runtime"}))["otp_mode"] == "development"
+
+
+@pytest.mark.asyncio
+async def test_weak_new_admin_bootstrap_is_reported_without_creating_an_account():
+    database = AsyncMongoMockClient().upgrade_preflight
+    findings = await inspect_database(database, {**valid_env(), "SUPER_ADMIN_EMAIL": "operator@example.com", "SUPER_ADMIN_PASSWORD": "short"})
+    assert any(status == "FAIL" and "bootstrap" in message for status, message in findings)
+    assert await database.users.count_documents({}) == 0

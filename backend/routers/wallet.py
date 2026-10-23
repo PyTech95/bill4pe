@@ -66,9 +66,20 @@ async def wallet_pin_verify(body: WalletPinVerify, user=Depends(get_current_user
 
 @router.get("/wallet")
 async def wallet(user=Depends(get_current_user)):
+    if user.get("_client_platform") == "ios" and user.get("user_type") == "corporate":
+        company = await db.companies.find_one({"id": user.get("company_id")})
+        if not company:
+            raise HTTPException(403, "An active organization membership is required.")
+        query = {"company_id": company["id"]}
+        if user.get("role") != "admin":
+            query["user_id"] = user["id"]
+        txns = await db.wallet_txns.find(query, {"_id": 0}).sort("created_at", -1).to_list(100)
+        return {"balance": round(float(company.get("wallet_balance", 0.0)), 2),
+                "transactions": txns, "wallet_scope": "company", "credit_unit": "INR service credit"}
     u = await db.users.find_one({"id": user["id"]}, {"_id": 0, "wallet_balance": 1})
     txns = await db.wallet_txns.find({"user_id": user["id"]}, {"_id": 0}).sort("created_at", -1).to_list(100)
-    return {"balance": round(u.get("wallet_balance", 0.0), 2), "transactions": txns}
+    return {"balance": round(u.get("wallet_balance", 0.0), 2), "transactions": txns,
+            "wallet_scope": "personal", "credit_unit": "INR service credit"}
 
 
 @router.post("/wallet/recharge")

@@ -17,10 +17,14 @@ async def health():
 @router.get("/health/providers")
 async def providers():
     """Reports which integrations are ready. Use right after deploying to a VPS."""
+    from core.api_contract import legacy_api_compat_enabled
+    from services.privacy_consent import ai_available
     return {
         "ai": {
             "gemini_vision_text": has_gemini(),
             "gemini_audio_voice": has_gemini(),
+            "modern_processing_available": ai_available(),
+            "legacy_api_compat_enabled": legacy_api_compat_enabled(),
             "using_own_keys": {
                 "gemini": bool(os.environ.get("GEMINI_API_KEY")),
             },

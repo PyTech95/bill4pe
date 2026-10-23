@@ -12,6 +12,9 @@ import { toast } from 'sonner';
 import api from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import AIStatusBadge from '@/components/AIStatusBadge';
+import { clearSharedInvoiceCache } from '@/lib/invoiceDocuments';
+import LegalLinks from '@/components/LegalLinks';
+import { PrivacyControls } from '@/components/ConsentDialogs';
 
 export default function Profile() {
   const nav = useNavigate();
@@ -63,7 +66,8 @@ export default function Profile() {
   const deleteAcct = async () => {
     try {
       await api.delete('/auth/me');
-      toast.success('Account deleted');
+      await clearSharedInvoiceCache().catch(() => {});
+      toast.success('Account deleted. Personal receipts and profile data have been removed.');
       logout();
       nav('/');
     } catch (err) {
@@ -235,7 +239,7 @@ export default function Profile() {
 
       {/* Sign out */}
       <button
-        onClick={() => { logout(); nav('/'); }}
+        onClick={() => { clearSharedInvoiceCache().catch(() => {}); logout(); nav('/'); }}
         data-testid="profile-logout-btn"
         className="press-down w-full flat-card p-4 flex items-center gap-3 hover:border-navy"
       >
@@ -245,6 +249,9 @@ export default function Profile() {
           <div className="text-xs text-slate-500">You'll be returned to the landing page</div>
         </div>
       </button>
+
+      <PrivacyControls />
+      <LegalLinks />
 
       {/* Danger zone */}
       <AlertDialog>
@@ -256,7 +263,7 @@ export default function Profile() {
             <Trash2 className="w-5 h-5 text-red-500" />
             <div className="flex-1 text-left">
               <div className="font-semibold text-red-600">Delete account</div>
-              <div className="text-xs text-red-400">All expenses, invoices and wallet history will be permanently removed</div>
+              <div className="text-xs text-red-400">Delete your profile, personal receipts, expenses and shared invoice links</div>
             </div>
           </button>
         </AlertDialogTrigger>
@@ -264,8 +271,7 @@ export default function Profile() {
           <AlertDialogHeader>
             <AlertDialogTitle>Delete your BILL4PE account?</AlertDialogTitle>
             <AlertDialogDescription>
-              This cannot be undone. All your expenses, invoices, reports and wallet history
-              will be permanently deleted within 30 days.
+              This cannot be undone. Your account will be disabled and personal receipts, OCR data, expenses and reports removed. Minimal transaction and refund records are retained where needed for payment reconciliation, fraud prevention and applicable record-keeping requirements. Company records belonging to other members are not deleted. Account deletion does not request an Apple purchase refund; request eligible refunds through Apple.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

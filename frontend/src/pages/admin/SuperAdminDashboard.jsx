@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { useAuth } from '@/lib/auth';
 import { toast } from 'sonner';
 import api from '@/lib/api';
+import ManualReceiptReview from '@/components/ManualReceiptReview';
 
 const fmtMoney = (n) => `₹${Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
@@ -192,6 +193,25 @@ export default function SuperAdminDashboard() {
       loadAll();
     } catch (e) { toast.error(e?.response?.data?.detail || 'Failed'); }
   };
+  const handleIosAccess = async (c) => {
+    const enabled = !c.ios_access_enabled;
+    const patch = { ios_access_enabled: enabled };
+    if (enabled) {
+      const suggested = c.ios_access_expires_at?.slice(0, 10) || new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
+      const date = window.prompt('Approve this organization for iOS only after confirming its group agreement. Access valid through (YYYY-MM-DD):', suggested);
+      if (!date) return;
+      const until = new Date(`${date}T23:59:59Z`);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(until.getTime()) || until <= new Date()) {
+        toast.error('Enter a valid future expiry date'); return;
+      }
+      patch.ios_access_expires_at = until.toISOString();
+    }
+    try {
+      await api.put(`/superadmin/companies/${c.id}`, patch);
+      toast.success(enabled ? 'Organization iOS access approved. Subscription status must also be Active.' : 'Organization iOS access disabled');
+      loadAll();
+    } catch (e) { toast.error(e?.response?.data?.detail || 'iOS access update failed'); }
+  };
 
   return (
     <div className="min-h-screen bg-slate-50" data-testid="superadmin-dashboard">
@@ -233,8 +253,11 @@ export default function SuperAdminDashboard() {
           <Tab active={tab === 'overview'} onClick={() => setTab('overview')} testId="tab-overview">Overview</Tab>
           <Tab active={tab === 'users'} onClick={() => setTab('users')} testId="tab-users">Users ({users.length})</Tab>
           <Tab active={tab === 'companies'} onClick={() => setTab('companies')} testId="tab-companies">Companies ({companies.length})</Tab>
+          {user?.is_super_admin === true && <Tab active={tab === 'receipts'} onClick={() => setTab('receipts')} testId="tab-receipts">Receipts</Tab>}
           <Tab active={tab === 'settings'} onClick={() => setTab('settings')} testId="tab-settings">Settings</Tab>
         </div>
+
+        {tab === 'receipts' && user?.is_super_admin === true && <ManualReceiptReview key={user.id} authorized />}
 
         {tab === 'overview' && stats && (
           <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="space-y-6">
@@ -403,6 +426,7 @@ export default function SuperAdminDashboard() {
                           <option value="cancelled">Cancelled</option>
                         </select>
                         <div className="text-[10px] text-slate-400 mt-1 capitalize">{c.subscription_plan || 'starter'}</div>
+                        <div className="text-[10px] text-slate-500 mt-1">iOS: {c.ios_access_enabled ? `approved through ${c.ios_access_expires_at?.slice(0, 10) || 'not set'}` : 'not approved'}</div>
                       </td>
                       <td className="px-4 py-3 text-right">
                         <span className="font-semibold">{c.employee_count || 0}</span>
@@ -416,6 +440,9 @@ export default function SuperAdminDashboard() {
                           data-testid={`company-credit-${c.id}`}
                         >
                           <WalletIcon className="w-3 h-3" /> Credit wallet
+                        </button>
+                        <button onClick={() => handleIosAccess(c)} className="block ml-auto mt-2 text-xs font-semibold underline" data-testid={`company-ios-access-${c.id}`}>
+                          {c.ios_access_enabled ? 'Disable iOS access' : 'Approve iOS access'}
                         </button>
                       </td>
                     </tr>

@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { ScanText, X, Loader2, Sparkles, Receipt } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
+import { requestAiConsent } from '@/lib/privacyConsent';
 import { catByKey } from '@/lib/categories';
 import { isNative, pickNativeImage } from '@/lib/native';
 
@@ -15,6 +16,13 @@ export const ReceiptScan = () => {
 
   const processFile = async (file) => {
     if (!file) return;
+    try {
+      if (!await requestAiConsent({ purpose: 'Optional AI extraction from your selected image.' })) {
+        toast.info('AI sharing is off. Please use manual expense entry.');
+        return;
+      }
+    } catch (error) { toast.error(error.userMessage || error.message); return; }
+
     setPreview(URL.createObjectURL(file));
     setScanning(true);
     try {

@@ -14,6 +14,7 @@ import {
 import { toast } from 'sonner';
 import { catByKey } from '@/lib/categories';
 import api from '@/lib/api';
+import { requestAiConsent, requestLocationLookupConsent, isLocationLookupAllowed } from '@/lib/privacyConsent';
 import { getCurrentGeo } from '@/lib/native';
 
 const HOTEL_NATURE = {
@@ -68,13 +69,20 @@ export default function HotelSubCategory() {
   const recStreamRef = useRef(null);
 
   const captureLocation = async () => {
+    try {
+      if (!await requestLocationLookupConsent({ purpose: 'Optional current location for this expense.' })) {
+        toast.info('Location sharing is off. You can type the route or address manually.');
+        return;
+      }
+    } catch (error) { toast.error(error.userMessage || error.message); return; }
+
     setGeo((g) => ({ ...g, status: 'loading' }));
     const p = await getCurrentGeo({ timeout: 10000, maximumAge: 30000 });
+    if (!isLocationLookupAllowed()) { setGeo({ lat: null, lng: null, status: 'idle' }); return; }
     if (p) setGeo({ lat: p.lat, lng: p.lng, status: 'ok' });
     else setGeo({ lat: null, lng: null, status: 'denied' });
   };
 
-  useEffect(() => { captureLocation(); /* eslint-disable-next-line */ }, []);
 
   // Keep check-out at least 1 day after check-in
   useEffect(() => {
@@ -99,7 +107,7 @@ export default function HotelSubCategory() {
       sub_category: roomType,
       items: [{ name: itemLabel, quantity: nights, unit_price: rate }],
       notes: notes?.trim() || '',
-      prefill_geo: geo.status === 'ok' ? { lat: geo.lat, lng: geo.lng } : null,
+      prefill_geo: isLocationLookupAllowed() && geo.status === 'ok' ? { lat: geo.lat, lng: geo.lng } : null,
       stay_meta: {
         hotel_name: hotelName.trim(),
         room_type: roomType,
@@ -115,6 +123,13 @@ export default function HotelSubCategory() {
 
   // -------- Notes voice recording --------
   const startNotesRec = async () => {
+    try {
+      if (!await requestAiConsent({ purpose: 'Optional voice transcription for your expense notes.' })) {
+        toast.info('Voice AI is off. You can type notes manually.');
+        return;
+      }
+    } catch (error) { toast.error(error.userMessage || error.message); return; }
+
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
       toast.error('Voice recording not supported'); return;
     }
@@ -329,7 +344,7 @@ export default function HotelSubCategory() {
         </div>
         <button onClick={captureLocation} data-testid="hotel-gps-refresh"
           className="press-down inline-flex items-center gap-1.5 h-8 px-3 rounded-full bg-brand/10 text-brand text-xs font-bold">
-          <RefreshCw className="w-3 h-3" /> Refresh
+          <RefreshCw className="w-3 h-3" /> Use current location
         </button>
       </div>
 

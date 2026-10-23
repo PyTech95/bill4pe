@@ -5,15 +5,15 @@ import uuid
 from datetime import datetime, timezone, timedelta
 from typing import List, Optional
 
-import jwt
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials
 
-from core.config import JWT_SECRET, calc_bill_fee
+from core.config import calc_bill_fee
 from core.db import db
 from core.models import ExpenseCreate
 from core.security import bearer, get_current_user, now_iso
+from services.document_auth import authenticate_document, document_headers
 from services import payment_service
 
 router = APIRouter(tags=["expenses"])
@@ -149,20 +149,15 @@ async def trips(user=Depends(get_current_user)):
 
 @router.get("/expenses/export.csv")
 async def export_csv(
+    request: Request,
     days: Optional[int] = None,
     category: Optional[str] = None,
     token: Optional[str] = None,
     creds: HTTPAuthorizationCredentials = Depends(bearer),
 ):
-    """CSV export of expenses. Accepts auth via Bearer or ?token= (for direct download)."""
-    auth_token = creds.credentials if creds else token
-    if not auth_token:
-        raise HTTPException(401, "Not authenticated")
-    try:
-        payload = jwt.decode(auth_token, JWT_SECRET, algorithms=["HS256"])
-        uid = payload["uid"]
-    except jwt.PyJWTError:
-        raise HTTPException(401, "Invalid token")
+    """Export the authenticated owner; retain the installed legacy download contract."""
+    user, legacy_query = await authenticate_document(request=request, token=token, creds=creds, database=db)
+    uid = user['id']
 
     q = {"user_id": uid}
     if category:
@@ -202,7 +197,7 @@ async def export_csv(
     return StreamingResponse(
         io.BytesIO(buf.getvalue().encode("utf-8")),
         media_type="text/csv",
-        headers={"Content-Disposition": f'attachment; filename="{fname}"'},
+        headers=document_headers(f'attachment; filename="{fname}"', legacy_query=legacy_query),
     )
 
 

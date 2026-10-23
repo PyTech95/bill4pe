@@ -138,3 +138,7 @@ backend/private_uploads/
 # Archives
 *.zip
 *.tar.gz
+
+# Public configuration templates belong in source control.
+!backend/.env.apple-iap.example
+!backend/.env.production.example

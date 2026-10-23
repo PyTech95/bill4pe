@@ -23,6 +23,8 @@ _hits: dict = defaultdict(deque)
 
 
 def _rule_for(path: str):
+    from core.api_contract import normalize_api_path
+    path = normalize_api_path(path)
     for prefix, rule in RULES.items():
         if path.startswith(prefix):
             return prefix, rule

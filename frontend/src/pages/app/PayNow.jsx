@@ -6,9 +6,10 @@ import { AmountInput } from '@/components/AmountInput';
 import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
 import api from '@/lib/api';
+import { requestAiConsent, isLocationLookupAllowed } from '@/lib/privacyConsent';
 import { openRazorpay } from '@/lib/razorpay';
 import { useAuth } from '@/lib/auth';
-import { getCurrentGeo, isNative, pickNativeImage } from '@/lib/native';
+import { isNative, pickNativeImage } from '@/lib/native';
 
 const TXN_KEY = 'bill4pe_manual_txn';
 const money = (n) => `₹${Number(n || 0).toFixed(2)}`;
@@ -18,7 +19,6 @@ const money = (n) => `₹${Number(n || 0).toFixed(2)}`;
 // discarded/superseded attempts return 404 and are never resumed.
 const RESUMABLE = ['awaiting_merchant_payment', 'merchant_payment_claimed', 'proof_submitted', 'fee_due', 'fee_pending', 'fee_paid', 'generation_failed'];
 
-const captureCurrentLocation = () => getCurrentGeo({ timeout: 6000, maximumAge: 30000 });
 
 function CheckRow({ label, value, ok, mono }) {
   return (
@@ -42,8 +42,8 @@ function VerificationCard({ v, billAmount }) {
   return (
     <div className="rounded-xl border overflow-hidden" data-testid="verification-card">
       <div className="px-4 py-3 bg-muted/40 border-b">
-        <h3 className="font-semibold text-sm">Payment Receipt Verification</h3>
-        <p className="text-[11px] text-muted-foreground mt-0.5">Auto-extracted from your receipt · not editable</p>
+        <h3 className="font-semibold text-sm">Payment Receipt Checks</h3>
+        <p className="text-[11px] text-muted-foreground mt-0.5">Screenshot checks only — bank settlement is not confirmed</p>
       </div>
       <div className="px-4 py-2 divide-y divide-border/60">
         <CheckRow label="Payment Status" value={statusLabel} ok={v.payment_status === 'success' ? true : (v.payment_status === 'unknown' ? null : false)} />
@@ -80,9 +80,9 @@ function VerificationCard({ v, billAmount }) {
         }`}
       >
         {final === 'verified'
-          ? <><CheckCircle2 className="h-5 w-5" /> PAYMENT VERIFIED</>
+          ? <><CheckCircle2 className="h-5 w-5" /> RECEIPT CHECKS PASSED</>
           : final === 'rejected'
-            ? <><XCircle className="h-5 w-5" /> PAYMENT NOT VERIFIED</>
+            ? <><XCircle className="h-5 w-5" /> RECEIPT CHECKS FAILED</>
             : <><AlertTriangle className="h-5 w-5" /> REVIEW REQUIRED</>}
       </div>
     </div>
@@ -187,6 +187,7 @@ export default function PayNow() {
 
   const draftAmount = draft?.items?.reduce((s, i) => s + (Number(i.quantity) || 1) * (Number(i.unit_price) || 0), 0) || 0;
   const verified = txn?.merchant_verification_status === 'verified' || txn?.merchant_verification_status === 'admin_reviewed';
+  const manualReviewPending = !verified && (txn?.processing_method === 'manual_review' || txn?.merchant_verification_status === 'review_required');
   const feeDue = Number(txn?.platform_fee || needsFee?.fee || 0);
   const feeAlreadyPaid = txn?.fee_status === 'paid';
   const paymentProtected = verified || feeAlreadyPaid;
@@ -203,16 +204,9 @@ export default function PayNow() {
     setBusy(true);
     try {
       let expenseDraft = draft ? { ...draft } : undefined;
-      // Location is already requested on the item screen. If the user tapped
-      // Pay Now before GPS finished, make one quick final attempt here so the
-      // generated receipt does not lose the bill location.
-      if (expenseDraft && !expenseDraft.prefill_geo) {
-        const geo = await captureCurrentLocation();
-        if (geo) {
-          expenseDraft = { ...expenseDraft, prefill_geo: geo };
-          setDraft(expenseDraft);
-          sessionStorage.setItem('bill4pe_draft', JSON.stringify(expenseDraft));
-        }
+      // Reuse only a location the user explicitly chose to attach.
+      if (expenseDraft && !isLocationLookupAllowed()) {
+        expenseDraft = { ...expenseDraft, prefill_geo: null, trip_meta: expenseDraft.trip_meta ? { ...expenseDraft.trip_meta, pickup_lat: null, pickup_lng: null, drop_lat: null, drop_lng: null } : undefined };
       }
       const { data } = await api.post('/manual-pay/first-scan', {
         merchant_amount: amt,
@@ -230,14 +224,17 @@ export default function PayNow() {
     if (!file) return;
     setVerifying(true);
     try {
+      const useAi = await requestAiConsent({ purpose: 'Choose optional AI extraction for this payment screenshot, or decline for manual review.' });
       const fd = new FormData();
       fd.append('screenshot', file);
+      fd.append('use_ai', useAi ? 'true' : 'false');
       const { data } = await api.post(`/manual-pay/${txn.transaction_id}/proof`, fd, { headers: { 'Content-Type': 'multipart/form-data' } });
       setTxn(data);
-      if (data?.verification?.verification_status === 'verified') toast.success('Payment verified ✓');
-      else toast.error('Payment not verified — see the details below');
+      if (data?.processing_method === 'manual_review' || data?.merchant_verification_status === 'review_required') toast.info('Receipt submitted for manual review without AI processing.');
+      else if (data?.verification?.verification_status === 'verified') toast.success('Receipt checks passed');
+      else toast.error('Receipt checks need attention — see the details below');
     } catch (e) {
-      toast.error(e.response?.data?.detail || 'Could not verify the receipt');
+      toast.error(e.response?.data?.detail || e.userMessage || e.message || 'Could not submit the receipt');
     } finally {
       setVerifying(false);
     }
@@ -275,7 +272,7 @@ export default function PayNow() {
       } else {
         setGenError(true);
         toast.error(e.response?.data?.detail || (paymentProtected
-          ? 'Payment is verified and safe. Bill generation can be retried — do not pay again.'
+          ? 'Receipt is checked and saved. Bill generation can be retried — do not pay again.'
           : 'Could not generate bill'));
       }
     } finally { setBusy(false); }
@@ -374,7 +371,7 @@ export default function PayNow() {
   const cancel = async () => {
     if (!txn) { nav('/app/dashboard'); return; }
     if (paymentProtected) {
-      toast.info('Payment is verified and protected. Finish/retry bill generation later; no new payment is needed.');
+      toast.info('Receipt is checked and saved. Finish/retry bill generation later; no new payment is needed.');
       nav('/app/dashboard');
       return;
     }
@@ -409,8 +406,8 @@ export default function PayNow() {
     <div>
       <label onClick={pickProofNative} className={`flex flex-col items-center justify-center gap-2 text-sm border-2 border-dashed rounded-xl py-8 px-4 text-center cursor-pointer hover:bg-muted/50 ${verifying ? 'opacity-70 pointer-events-none' : ''}`} data-testid="receipt-upload-label">
         {verifying ? <Loader2 className="h-6 w-6 animate-spin" /> : <ReceiptText className="h-6 w-6 text-muted-foreground" />}
-        <span className="font-medium">{verifying ? 'Reading receipt & verifying payment…' : 'Upload payment receipt / screenshot'}</span>
-        <span className="text-xs text-muted-foreground">PhonePe, Paytm, GPay, BHIM or bank app — amount, UTR and payee are read automatically</span>
+        <span className="font-medium">{verifying ? 'Submitting receipt…' : 'Upload payment receipt / screenshot'}</span>
+        <span className="text-xs text-muted-foreground">PhonePe, Paytm, GPay, BHIM or bank app — choose optional AI checks or manual review before upload</span>
         <input type="file" accept="image/png,image/jpeg,image/webp" className="hidden" disabled={verifying} onChange={(e) => uploadProof(e.target.files?.[0] || null)} data-testid="receipt-upload-input" />
       </label>
     </div>
@@ -445,21 +442,21 @@ export default function PayNow() {
           <Button className="w-full" disabled={busy} onClick={startPayment} data-testid="start-payment-btn">
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Upload Payment Receipt'}
           </Button>
-          <p className="text-xs text-muted-foreground text-center">Pay the merchant in any UPI app, then upload the payment receipt — amount, UTR and payee are read automatically.</p>
+          <p className="text-xs text-muted-foreground text-center">Pay the merchant in any UPI app, then upload the payment receipt. You can choose optional AI extraction or manual review.</p>
         </>
       )}
 
       {/* STEP 2 — receipt upload directly (no confirm screen, no manual UTR) */}
       {(st === 'awaiting_merchant_payment' || st === 'merchant_payment_claimed') && (
         <div className="space-y-4" data-testid="proof-screen">
-          <h2 className="text-xl font-semibold">Verify your payment</h2>
+          <h2 className="text-xl font-semibold">Submit payment proof</h2>
           <div className="rounded-xl border p-4 text-sm bg-muted/30">
             <div>Bill amount <b>{money(txn.merchant_amount)}</b></div>
             <p className="text-xs text-muted-foreground mt-1">Pay exactly this amount to the merchant in any UPI app, then upload the receipt below.</p>
           </div>
           {uploadBox}
           <p className="text-xs text-muted-foreground text-center">
-            The receipt is read automatically — there is no manual UTR entry. Make sure the full receipt with amount, success status and UTR is visible.
+            Make sure the full receipt with amount, success status and UTR is visible. AI extraction is optional; declining sends the receipt for manual review.
           </p>
           {txn.verification && <VerificationCard v={txn.verification} billAmount={txn.merchant_amount} />}
         </div>
@@ -469,7 +466,12 @@ export default function PayNow() {
       {(st === 'proof_submitted' || st === 'fee_due' || st === 'fee_pending' || st === 'fee_paid' || st === 'generation_failed') && (
         <div className="space-y-4" data-testid="generate-screen">
           {txn.verification && <VerificationCard v={txn.verification} billAmount={txn.merchant_amount} />}
-          {!verified ? (
+          {manualReviewPending ? (
+            <div className="rounded-xl border p-4 space-y-3 bg-amber-50" data-testid="manual-review-pending">
+              <p className="text-sm text-amber-900">Your receipt is awaiting manual review. This submission is being reviewed without AI. Bill generation becomes available after review; you do not need to make the merchant payment again.</p>
+              <Button variant="outline" className="w-full" disabled={busy} onClick={() => refresh(txn.transaction_id)}>Check review status</Button>
+            </div>
+          ) : !verified ? (
             <div className="space-y-3" data-testid="reupload-box">
               <p className="text-sm text-muted-foreground text-center">
                 We couldn't verify this payment receipt automatically. Please upload a clear, complete payment receipt.
@@ -479,7 +481,7 @@ export default function PayNow() {
           ) : (
             <>
               <div className="rounded-xl border p-4 bg-emerald-50 text-emerald-800 text-sm flex items-center gap-2">
-                <CheckCircle2 className="h-5 w-5" /> Payment verified and protected — <b>do not pay again</b>
+                <CheckCircle2 className="h-5 w-5" /> Receipt checked and saved — <b>do not pay again</b>
               </div>
               <div className="rounded-xl border p-4 text-sm space-y-1">
                 <div className="flex justify-between"><span className="text-muted-foreground">Merchant amount</span><span className="font-mono">{money(txn.merchant_amount)}</span></div>
@@ -492,7 +494,7 @@ export default function PayNow() {
                 needsFee?.needs_fee ? (
                   <div className="rounded-xl border p-4 space-y-3 bg-amber-50/60" data-testid="company-wallet-short">
                     <div className="text-sm text-amber-800 flex items-start gap-2"><AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" />
-                      Company wallet is short. Required charge: <b>{money(feeDue)}</b>; available: <b>{money(needsFee.wallet_balance)}</b>. Payment receipt is already verified and protected.
+                      Company wallet is short. Required charge: <b>{money(feeDue)}</b>; available: <b>{money(needsFee.wallet_balance)}</b>. Payment receipt is already checked and saved.
                     </div>
                     {user?.role === 'admin' ? (
                       <Button className="w-full" variant="outline" onClick={() => nav('/app/company')} data-testid="go-company-wallet-btn">Recharge Company Wallet</Button>
@@ -503,7 +505,7 @@ export default function PayNow() {
                   </div>
                 ) : genError ? (
                   <div className="rounded-xl border p-4 space-y-3" data-testid="auto-generate-error">
-                    <div className="flex items-center gap-2 text-amber-700 text-sm"><AlertTriangle className="h-4 w-4" /> Payment is safe. Bill generation did not finish; please retry — no new merchant payment is required.</div>
+                    <div className="flex items-center gap-2 text-amber-700 text-sm"><AlertTriangle className="h-4 w-4" /> Your saved receipt is available. Bill generation did not finish; please retry — no new merchant payment is required.</div>
                     <Button className="w-full" disabled={busy} onClick={() => { autoGenRef.current = false; generate(); }} data-testid="retry-generate-btn">{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Retry Bill Generation'}</Button>
                   </div>
                 ) : (

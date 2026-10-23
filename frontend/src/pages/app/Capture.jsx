@@ -4,6 +4,7 @@ import { Camera, PenLine, Loader2, ImagePlus } from 'lucide-react';
 import { toast } from 'sonner';
 import { motion } from 'framer-motion';
 import api from '@/lib/api';
+import { requestAiConsent } from '@/lib/privacyConsent';
 import { catByKey } from '@/lib/categories';
 import { isNative, pickNativeImage } from '@/lib/native';
 
@@ -17,6 +18,13 @@ export default function Capture() {
 
   const processFile = async (file) => {
     if (!file) return;
+    try {
+      if (!await requestAiConsent({ purpose: 'Optional AI extraction from your selected image.' })) {
+        toast.info('AI sharing is off. Please use manual expense entry.');
+        return;
+      }
+    } catch (error) { toast.error(error.userMessage || error.message); return; }
+
     if (!/^image\/(jpeg|jpg|png|webp)$/i.test(file.type || '')) { toast.error('Use a JPG, PNG or WEBP photo'); return; }
     if (file.size > 10 * 1024 * 1024) { toast.error('Photo is too large. Please use an image under 10 MB.'); return; }
     setPreview(URL.createObjectURL(file));
@@ -126,7 +134,7 @@ export default function Capture() {
             </div>
             <div className="flex-1">
               <div className="font-display font-bold text-navy">Manual Entry</div>
-              <div className="text-xs text-slate-500 mt-0.5">Type items with AI suggestions</div>
+              <div className="text-xs text-slate-500 mt-0.5">Type items; AI suggestions are optional</div>
             </div>
           </motion.button>
         </motion.div>
