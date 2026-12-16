@@ -181,7 +181,9 @@ async def verify_receipt(*, user, txn, image_bytes: bytes, mime: str, proof_file
     status_ok = extracted.get("status") == "success"
     bill_paise = int(txn.get("merchant_amount_paise") or 0)
     amt_paise = extracted.get("amount_paise")
-    amount_matched = amt_paise is not None and amt_paise == bill_paise
+    # Unknown is not a mismatch: an unreadable amount must never be shown to the
+    # customer as a wrong payment. Only a readable, different amount is False.
+    amount_matched = None if amt_paise is None else amt_paise == bill_paise
     receiver_matched = upi_match(txn.get("payee_upi_snapshot"), extracted.get("payee_upi"))
     reference = extracted.get("utr") or extracted.get("transaction_id")
     dup_field = await _duplicate_field(extracted, tid) if reference else None
@@ -191,7 +193,12 @@ async def verify_receipt(*, user, txn, image_bytes: bytes, mime: str, proof_file
         else "This transaction ID has already been used for another verified payment"
     )
 
+    nothing_read = (amt_paise is None and not reference
+                    and extracted.get("status") not in ("success", "failed", "pending"))
     reasons = []
+    if nothing_read:
+        reasons.append("AI could not read this receipt. It is saved for manual review; "
+                       "you do not need to pay the merchant again.")
     if extracted.get("status") in ("failed", "pending"):
         reasons.append(f"Receipt shows a {extracted['status']} transaction")
     elif not status_ok:
@@ -248,7 +255,8 @@ async def verify_receipt(*, user, txn, image_bytes: bytes, mime: str, proof_file
         "bill_amount_paise": bill_paise,
         "amount_matched": amount_matched,
         "receiver_matched": receiver_matched,
-        "duplicate_check": "duplicate" if duplicate else "new",
+        # Without a readable reference nothing was compared, so do not claim "new".
+        "duplicate_check": "duplicate" if duplicate else ("new" if reference else "not_checked"),
         "verification_status": verification_status,
         "failure_reasons": reasons,
         "ocr_raw_data": raw,

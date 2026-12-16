@@ -411,6 +411,41 @@ async def confirm_payment(user, tid, completed: bool):
 
 
 # ---------------- 4) Submit proof (receipt screenshot, server-side OCR) ----------------
+_REVIEW_SUFFIX = ("Your receipt is saved for authorized manual review; bank settlement has not "
+                  "been verified. You do not need to pay the merchant again.")
+AI_FAILED_REASON = "AI could not read this receipt right now. " + _REVIEW_SUFFIX
+
+
+def _manual_review_reason(*, use_ai, consented, available) -> str:
+    """Say truthfully why AI checks did not run for this receipt."""
+    if not available:
+        lead = "AI receipt checks are not available on the server right now. "
+    elif not consented:
+        lead = "AI sharing is off in Profile > Privacy controls. "
+    elif use_ai is not True:
+        lead = "Manual review was selected for this receipt. "
+    else:  # pragma: no cover - defensive
+        lead = "AI processing was not used. "
+    return lead + _REVIEW_SUFFIX
+
+
+def _manual_review_record(user, txn, *, proof_record=None, proof_file=None, reason="") -> dict:
+    """Pending-review record: no extracted values, so no amount/duplicate verdict."""
+    return {
+        "id": str(uuid.uuid4()), "transaction_id": txn["id"], "user_id": user["id"],
+        "bill_id": txn.get("bill_id"), "receipt_db_id": (proof_record or {}).get("id"),
+        "receipt_storage": (proof_record or {}).get("storage") or ("filesystem" if proof_file else None),
+        "receipt_filename": (proof_record or {}).get("filename"),
+        "receipt_file": proof_file, "verification_status": "review_required",
+        "processing_method": "manual_review", "currency": "INR",
+        "bill_amount_paise": txn.get("merchant_amount_paise"),
+        "payment_status": "unverified", "amount_matched": None,
+        "receiver_matched": None, "duplicate_check": "not_checked",
+        "failure_reasons": [reason] if reason else [],
+        "created_at": now_iso(), "verified_at": None,
+    }
+
+
 async def submit_proof(
     user, tid, proof_file=None, image_bytes=None, mime=None, proof_record=None, use_ai=True
 ):
@@ -436,32 +471,29 @@ async def submit_proof(
     # manual-review choice; modern/iOS always requires current explicit consent.
     consented = await ai_processing_allowed(user)
     available = ai_processing_available(user)
+    rec = None
     if use_ai is True and consented and available:
         from services import receipt_verify
-        rec = await receipt_verify.verify_receipt(
-            user=user, txn=txn, image_bytes=image_bytes, mime=mime,
-            proof_record=proof_record, proof_file=proof_file,
-        )
-        rec["processing_method"] = "gemini"
+        try:
+            rec = await receipt_verify.verify_receipt(
+                user=user, txn=txn, image_bytes=image_bytes, mime=mime,
+                proof_record=proof_record, proof_file=proof_file,
+            )
+            rec["processing_method"] = "gemini"
+        except Exception:  # noqa: BLE001
+            # A provider/configuration failure must never discard the stored
+            # receipt or ask the customer to pay the merchant again. Keep the
+            # evidence and hand it to authorized review instead.
+            logger.exception("[manual_flow] AI receipt check failed txn=%s; saving for manual review", tid)
+            rec = None
+            reason = AI_FAILED_REASON
     else:
+        reason = _manual_review_reason(use_ai=use_ai, consented=consented, available=available)
+    if rec is None:
         # Store evidence for authorized human review without dispatching any
-        # bytes, merchant details or references to Google/Gemini.
-        rec = {
-            "id": str(uuid.uuid4()), "transaction_id": tid, "user_id": user["id"],
-            "bill_id": txn.get("bill_id"), "receipt_db_id": (proof_record or {}).get("id"),
-            "receipt_storage": (proof_record or {}).get("storage") or ("filesystem" if proof_file else None),
-            "receipt_filename": (proof_record or {}).get("filename"),
-            "receipt_file": proof_file, "verification_status": "review_required",
-            "processing_method": "manual_review", "currency": "INR",
-            "bill_amount_paise": txn.get("merchant_amount_paise"),
-            "payment_status": "unverified", "amount_matched": None,
-            "receiver_matched": None, "duplicate_check": "not_checked",
-            "failure_reasons": [
-                ("AI processing is temporarily unavailable. " if use_ai is True and consented and not available else "AI processing was not selected. ")
-                + "Your receipt is saved for authorized manual review; bank settlement has not been verified."
-            ],
-            "created_at": now_iso(), "verified_at": None,
-        }
+        # (further) bytes, merchant details or references to Google/Gemini.
+        rec = _manual_review_record(user, txn, proof_record=proof_record,
+                                    proof_file=proof_file, reason=reason)
         await db.receipt_verifications.delete_many({"transaction_id": tid})
         await db.receipt_verifications.insert_one(rec)
     verified = rec["verification_status"] == "verified"

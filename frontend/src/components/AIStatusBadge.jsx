@@ -1,31 +1,43 @@
 import React, { useEffect, useState } from 'react';
 import { Sparkles, AlertTriangle, Loader2 } from 'lucide-react';
-import api from '@/lib/api';
+import {
+  getPrivacyConsent, getPrivacyConsentState, subscribePrivacyConsent,
+} from '@/lib/privacyConsent';
 
 /**
- * Small in-app status badge. Turns GREEN when GEMINI_API_KEY is configured on
- * the server (reads /api/health/providers -> ai.using_own_keys.gemini).
+ * In-app AI status. "Connected" means a receipt upload from this account will
+ * actually be checked by Gemini: the server reports AI processing as available
+ * for this API contract (key + production processing approval) AND the account
+ * has a current, explicit AI permission. A configured key alone is not enough,
+ * otherwise the badge reads "Connected" while every receipt goes to manual review.
  */
+export function aiStatusFromConsent(state) {
+  if (!state || state.status === 'idle' || state.status === 'loading') return 'checking';
+  if (state.status !== 'ready' || !state.data) return 'unknown';
+  if (!state.data.ai_available) return 'unavailable';
+  if (!state.data.ai_allowed) return 'off';
+  return 'connected';
+}
+
+const LABELS = {
+  connected: { text: 'Connected', hint: 'Receipts are checked automatically' },
+  off: { text: 'Off', hint: 'Turn on in Privacy controls below. Receipts go to manual review until then.' },
+  unavailable: { text: 'Unavailable', hint: 'AI checks are offline on the server. Receipts go to manual review.' },
+  unknown: { text: 'Not confirmed', hint: 'Could not check AI status. Receipts go to manual review.' },
+};
+
 export default function AIStatusBadge() {
-  const [state, setState] = useState({ loading: true, ok: false });
+  const [state, setState] = useState(getPrivacyConsentState);
 
   useEffect(() => {
-    let mounted = true;
-    api
-      .get('/health/providers')
-      .then((r) => {
-        const ok = !!r?.data?.ai?.using_own_keys?.gemini;
-        if (mounted) setState({ loading: false, ok });
-      })
-      .catch(() => {
-        if (mounted) setState({ loading: false, ok: false });
-      });
-    return () => {
-      mounted = false;
-    };
+    const unsubscribe = subscribePrivacyConsent(setState);
+    getPrivacyConsent().catch(() => {});
+    return unsubscribe;
   }, []);
 
-  const { loading, ok } = state;
+  const status = aiStatusFromConsent(state);
+  const ok = status === 'connected';
+  const label = LABELS[status];
 
   return (
     <div className="flat-card p-4 flex items-center gap-3" data-testid="ai-status-card">
@@ -38,12 +50,12 @@ export default function AIStatusBadge() {
       </div>
       <div className="flex-1 min-w-0">
         <div className="font-display font-bold text-navy text-sm">Gemini AI</div>
-        <div className="text-xs text-slate-500 truncate">
-          Receipt scan · Voice expense · Item detection
+        <div className="text-xs text-slate-500" data-testid="ai-status-hint">
+          {label ? label.hint : 'Receipt scan · Voice expense · Item detection'}
         </div>
       </div>
 
-      {loading ? (
+      {status === 'checking' ? (
         <span
           className="flex items-center gap-1.5 text-xs font-semibold text-slate-400"
           data-testid="ai-status-badge"
@@ -61,15 +73,15 @@ export default function AIStatusBadge() {
             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
             <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
           </span>
-          Connected
+          {label.text}
         </span>
       ) : (
         <span
-          className="flex items-center gap-1.5 text-xs font-bold text-amber-600 bg-amber-50 px-2.5 py-1 rounded-full"
+          className="flex items-center gap-1.5 text-xs font-bold text-amber-600 bg-amber-50 px-2.5 py-1 rounded-full shrink-0"
           data-testid="ai-status-badge"
-          data-status="not-configured"
+          data-status={status}
         >
-          <AlertTriangle className="w-3.5 h-3.5" /> Not configured
+          <AlertTriangle className="w-3.5 h-3.5" /> {label.text}
         </span>
       )}
     </div>
