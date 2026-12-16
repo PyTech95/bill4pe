@@ -119,3 +119,31 @@ async def test_demo_permission_does_not_skip_live_credentials_or_allow_corrupt_m
     env["OTP_MODE"] = "invalid"
     findings = await inspect_database(database, env)
     assert any(status == "FAIL" and "OTP mode is invalid" in message for status, message in findings)
+
+
+@pytest.mark.asyncio
+async def test_existing_admin_with_legacy_env_password_passes_and_suggests_removal():
+    database = AsyncMongoMockClient().upgrade_preflight_admin
+    await database.users.insert_one({"id": "operator", "email": "operator@example.com", "is_super_admin": True})
+    findings = await inspect_database(database, {**valid_env(), "SUPER_ADMIN_EMAIL": "operator@example.com", "SUPER_ADMIN_PASSWORD": "Bill4Pe@2026"})
+    assert not any(status == "FAIL" for status, _ in findings)
+    assert any(status == "INFO" and "SUPER_ADMIN_PASSWORD" in message for status, message in findings)
+    assert "Bill4Pe@2026" not in repr(findings)
+
+
+@pytest.mark.asyncio
+async def test_placeholder_bootstrap_password_is_reported():
+    database = AsyncMongoMockClient().upgrade_preflight_placeholder
+    findings = await inspect_database(database, {**valid_env(), "SUPER_ADMIN_EMAIL": "operator@example.com",
+                                                 "SUPER_ADMIN_PASSWORD": "REPLACE_WITH_UNIQUE_12_PLUS_CHARACTER_PASSWORD"})
+    assert any(status == "FAIL" and "bootstrap" in message for status, message in findings)
+    assert await database.users.count_documents({}) == 0
+
+
+@pytest.mark.asyncio
+async def test_non_production_demo_otp_is_flagged():
+    database = AsyncMongoMockClient().upgrade_preflight_nonprod
+    await database.users.insert_one({"id": "operator", "is_super_admin": True})
+    env = {**valid_env(), "APP_ENV": "development", "OTP_MODE": "development"}
+    findings = await inspect_database(database, env)
+    assert any(status == "WARN" and "APP_ENV" in message for status, message in findings)
