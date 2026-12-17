@@ -246,7 +246,11 @@ async def invite_employee(body: EmployeeInvite, user=Depends(get_current_user)):
 @router.put("/company/employees/{eid}")
 async def update_employee(eid: str, body: EmployeeUpdate, user=Depends(get_current_user)):
     company = await _require_admin(user)
-    emp = await db.users.find_one({"id": eid, "company_id": company["id"]})
+    # Only employees and pending invites are editable here. Without the role
+    # filter an admin could deactivate their own admin account and lock the
+    # whole company out of its dashboard.
+    emp = await db.users.find_one({"id": eid, "company_id": company["id"],
+                                   "role": {"$in": ["employee", "invited"]}})
     if not emp:
         raise HTTPException(404, "Employee not found")
     patch = {k: v for k, v in body.model_dump(exclude_unset=True).items() if v is not None}

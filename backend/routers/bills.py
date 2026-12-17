@@ -19,6 +19,7 @@ from services.email import build_invoice_html, send_email, has_email
 from services import payment_service
 from services.wallet_debits import debit_fee, money_paise
 from services import invoice_sharing
+from services import wallet_pin_guard
 from services.document_auth import authenticate_document, document_headers
 from pydantic import BaseModel, EmailStr, Field
 import os
@@ -147,8 +148,14 @@ async def generate_bill(eid: str, body: Optional[GenerateReq] = None, user=Depen
                 raise HTTPException(400, "Enter your 4-digit Wallet PIN")
             if not account.get("wallet_pin_hash"):
                 raise HTTPException(400, "Wallet PIN is not set")
-            if not check_pw(pin, account["wallet_pin_hash"]):
-                raise HTTPException(401, "Incorrect Wallet PIN")
+            try:
+                await wallet_pin_guard.reserve_attempt(db, user["id"])
+            except wallet_pin_guard.WalletPinLocked as locked:
+                raise HTTPException(429, str(locked)) from None
+            pin_ok = check_pw(pin, account["wallet_pin_hash"])
+            await wallet_pin_guard.record_result(db, user["id"], pin_ok)
+            if not pin_ok:
+                raise HTTPException(403, "Incorrect Wallet PIN")
         try:
             result = await debit_fee(
                 collection="companies" if company_id else "users",
@@ -227,7 +234,7 @@ async def get_shared_bill_pdf(share_token: str):
 
 class EmailBillReq(BaseModel):
     recipient_email: EmailStr
-    verify_url: Optional[str] = None
+    verify_url: Optional[str] = None  # Ignored; kept so older clients still validate.
     note: Optional[str] = Field(default=None, max_length=2000)
 
 
@@ -240,7 +247,12 @@ async def email_bill(eid: str, body: EmailBillReq, user=Depends(get_current_user
         raise HTTPException(400, "Generate the official bill first, then email it")
     if not has_email(attachments=True):
         raise HTTPException(503, "Invoice email is not configured. Ask your administrator to set RESEND_API_KEY and a verified SENDER_EMAIL, or use Share/Download.")
-    html = build_invoice_html(exp, user, verify_url=body.verify_url, note=body.note)
+    # The Verify button always points at Bill4Pe's own verification page (the
+    # same URL as the PDF QR code). A client-supplied link would let anyone send
+    # a Bill4Pe-branded email whose main button opens an arbitrary site.
+    from urllib.parse import quote
+    verify_url = f"https://www.bill4pe.com/verify/{quote(str(exp.get('bill_id')), safe='')}"
+    html = build_invoice_html(exp, user, verify_url=verify_url, note=body.note)
     subject = f"Invoice {exp.get('bill_id')} — ₹{float(exp.get('total', 0)):.2f}"
     try:
         pdf_bytes = build_pdf_bytes(exp, user)
