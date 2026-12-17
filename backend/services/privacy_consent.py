@@ -4,11 +4,9 @@ Reading the current database value on every provider entry prevents a cached
 login response or another device's stale state from overriding withdrawal.
 System camera/microphone/location permission is a separate authorization.
 
-The authenticated legacy API contract preserves the already-installed client's
-processing behavior only for accounts with no privacy-choice record at all.
-That compatibility path is not recorded consent and does not alter the truthful
-public preferences response. Any recorded choice is authoritative across API
-versions; new iOS/modern sessions always require the current explicit choice.
+The original and modern API contracts share the same permission requirements.
+Route compatibility never substitutes for the user's explicit choice, and
+provider configuration approval applies before processing on every platform.
 """
 import os
 
@@ -41,30 +39,11 @@ def ai_available():
     return bool(processing_approved() and has_gemini())
 
 
-def _legacy_processing_contract(user):
-    """Trust only the internal marker supplied by authenticated API routing.
-
-    Missing markers, direct service calls and iOS sessions stay strict. This
-    switch retires the old contract; it never grants or writes user permission.
-    """
-    return bool(
-        user.get("_api_contract") == "legacy"
-        and user.get("_client_platform") != "ios"
-        and os.getenv("LEGACY_API_COMPAT_ENABLED", "true").strip().lower() == "true"
-    )
-
-
 def ai_processing_available(user):
-    """Effective provider availability, separate from the public consent state.
+    """Provider readiness is identical for original and modern API clients.
 
-    Legacy requests retain the installed client's existing provider setup.
-    Modern/iOS processing requires the additional operator approval gate. The
-    operator must maintain a suitable Google processing arrangement for both;
-    this compatibility branch does not certify billing or legal compliance.
+    This checks configuration, not Google's actual billing status or legal terms.
     """
-    if _legacy_processing_contract(user):
-        from services.llm import has_gemini
-        return bool(has_gemini())
     return ai_available()
 
 
@@ -132,24 +111,8 @@ async def require_ai_consent(user):
 async def ai_processing_allowed(user):
     """Evaluate dispatch policy without inferring or writing a consent grant.
 
-    A real decline/withdrawal, an obsolete disclosure and even an invalid stored
-    record disable legacy fallback. Re-read the account so stale login objects
-    cannot erase a choice made on another device or by the updated web client.
+    Missing, obsolete and malformed records all stay off, including original
+    API clients. Re-read the account so a stale login response cannot override
+    a withdrawal made on another device. API route compatibility stays separate.
     """
-    if _legacy_processing_contract(user):
-        try:
-            account = await db.users.find_one(
-                {"id": user.get("id")},
-                {"privacy_consent": 1, "is_active": 1, "is_deleted": 1, "deletion_pending": 1},
-            )
-        except Exception as exc:
-            raise HTTPException(503, "Privacy preferences could not be checked. Please try again.") from exc
-        if not account or account.get("is_active", True) is False or account.get("is_deleted") or account.get("deletion_pending"):
-            return False
-        if "privacy_consent" not in account:
-            return True
-        # A malformed legacy record is never evidence of permission.
-        stored = account.get("privacy_consent")
-        return bool(isinstance(stored, dict) and stored.get("version") == CONSENT_VERSION
-                    and stored.get("ai_allowed") is True)
     return (await get_consent(user))["ai_allowed"]

@@ -4,6 +4,7 @@ Fonts and logo are bundled under backend/assets/ so PDFs render identically on
 any host (including a self-managed VPS). FreeSans carries the ₹ (U+20B9) glyph.
 """
 import io
+import math
 from datetime import datetime, timezone, timedelta
 from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
@@ -19,7 +20,7 @@ from reportlab.graphics.shapes import Drawing
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 
-from core.config import calc_bill_fee
+from core.config import BILL_FEE_MIN, BILL_FEE_PERCENT, calc_bill_fee
 
 # ---- Bundled assets: fonts (₹ capable) + transparent logo ----
 ASSETS = Path(__file__).resolve().parent.parent / "assets"
@@ -150,6 +151,15 @@ def build_pdf_bytes(expense: dict, user: dict) -> bytes:
                              fontSize=10, leading=14, textColor=colors.black)
     party_st = ParagraphStyle("party", parent=styles["Normal"], fontName=FONT,
                               fontSize=9, textColor=NAVY, leading=14)
+    cell_st = ParagraphStyle("cell", parent=styles["Normal"], fontName=FONT,
+                             fontSize=9, leading=12, splitLongWords=True)
+    label_st = ParagraphStyle("cell_label", parent=cell_st, fontName=FONT_B,
+                              textColor=MUTED)
+
+    def cell(value, style=cell_st):
+        # ReportLab draws raw table strings on one line. Paragraphs constrain
+        # receipt statuses, references and user-entered text to their own cell.
+        return Paragraph(_esc(value).replace("\n", "<br/>"), style)
 
     story = []
 
@@ -241,10 +251,13 @@ def build_pdf_bytes(expense: dict, user: dict) -> bytes:
     lat, lng = pay.get("latitude"), pay.get("longitude")
     loc = f"{lat:.5f}, {lng:.5f}" if isinstance(lat, (int, float)) and isinstance(lng, (int, float)) else "—"
     txn_tbl = Table([
-        ["Transaction ID", pay.get("transaction_id") or "—", "Payment Method", pay.get("payment_method", "UPI")],
-        ["Status", _snap.get("merchant_payment_status_label") or (pay.get("payment_status") or "paid").title(), "Location", loc],
+        [cell("Transaction ID", label_st), cell(pay.get("transaction_id") or "—"),
+         cell("Payment Method", label_st), cell(pay.get("payment_method") or "UPI")],
+        [cell("Status", label_st), cell(_snap.get("merchant_payment_status_label") or
+              (pay.get("payment_status") or "paid").title()), cell("Location", label_st), cell(loc)],
     ], colWidths=[32 * mm, 58 * mm, 32 * mm, 52 * mm])
     txn_tbl.setStyle(TableStyle([
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
         ("FONTNAME", (0, 0), (-1, -1), FONT),
         ("FONTSIZE", (0, 0), (-1, -1), 9),
         ("TEXTCOLOR", (0, 0), (0, -1), MUTED),
@@ -268,7 +281,7 @@ def build_pdf_bytes(expense: dict, user: dict) -> bytes:
     rows = [["#", "Item", "Qty", "Unit Price (₹)", "Amount (₹)"]]
     for idx, it in enumerate(expense.get("items", []), 1):
         amt = float(it["quantity"]) * float(it["unit_price"])
-        rows.append([str(idx), it["name"], f"{it['quantity']:g}",
+        rows.append([str(idx), cell(it["name"]), f"{it['quantity']:g}",
                      f"{it['unit_price']:.2f}", f"{amt:.2f}"])
 
     subtotal = float(expense.get("total", 0) or 0)
@@ -282,17 +295,31 @@ def build_pdf_bytes(expense: dict, user: dict) -> bytes:
         fee_amt = 0.0
     grand_total = subtotal + fee_amt
     fee_pct = expense.get("bill_fee_percent")
-    if fee_pct is None and subtotal > 0 and fee_amt > 0:
-        fee_pct = round((fee_amt / subtotal) * 100, 4)
-    fee_label = (
-        f"Bill Generation Charges (@ {float(fee_pct):g}% of billed amount)"
-        if fee_pct is not None else "Bill Generation Charges"
-    )
+    if fee_pct is None:
+        fee_pct = _snap.get("bill_generation_charge_percent")
+    if fee_pct is None and raw_fee is None and show_fee:
+        # Only the legacy calculation above has a known rate. A stored fee by
+        # itself cannot reveal its original percentage (a minimum may apply).
+        fee_pct = BILL_FEE_PERCENT * 100
+    fee_label = "Bill Generation Charges"
+    try:
+        pct = float(fee_pct)
+        if not math.isfinite(pct) or not 0 <= pct <= 100:
+            pct = None
+    except (TypeError, ValueError):
+        pct = None
+    if pct is not None and not (pct == 0 and fee_amt > 0):
+        fee_label += f" (@ {pct:g}% of billed amount"
+        # Saved historical charges may predate the current minimum. Describe
+        # their saved rate without claiming a minimum they did not charge.
+        if pct > 0 and fee_amt >= BILL_FEE_MIN:
+            fee_label += f", minimum ₹{BILL_FEE_MIN:g}"
+        fee_label += ")"
 
     has_fee_row = show_fee and fee_amt > 0
     if has_fee_row:
         rows.append(["", "", "", "Subtotal", f"{subtotal:.2f}"])
-        rows.append(["", fee_label, "", "", f"{fee_amt:.2f}"])
+        rows.append(["", cell(fee_label, label_st), "", "", f"{fee_amt:.2f}"])
         rows.append(["", "", "", "GRAND TOTAL", f"₹ {grand_total:.2f}"])
     else:
         rows.append(["", "", "", "TOTAL", f"₹ {subtotal:.2f}"])
@@ -303,8 +330,10 @@ def build_pdf_bytes(expense: dict, user: dict) -> bytes:
         "", "", "", "",
     ])
 
-    items_tbl = Table(rows, colWidths=[12 * mm, 86 * mm, 18 * mm, 30 * mm, 32 * mm])
+    items_tbl = Table(rows, colWidths=[12 * mm, 86 * mm, 18 * mm, 30 * mm, 32 * mm],
+                      repeatRows=1, splitInRow=1)
     base_style = [
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
         ("FONTNAME", (0, 0), (-1, 0), FONT_B),
         ("FONTNAME", (0, 1), (-1, -1), FONT),
         ("FONTSIZE", (0, 0), (-1, -1), 9),
@@ -360,15 +389,16 @@ def build_pdf_bytes(expense: dict, user: dict) -> bytes:
             rate = 0.0
         nights = stay.get("nights") or 0
         stay_tbl = Table([
-            ["Hotel Name", stay.get("hotel_name") or "—"],
-            ["Room Type", stay.get("room_type") or "—"],
-            ["Check-in", stay.get("check_in") or "—"],
-            ["Check-out", stay.get("check_out") or "—"],
+            ["Hotel Name", cell(stay.get("hotel_name") or "—")],
+            ["Room Type", cell(stay.get("room_type") or "—")],
+            ["Check-in", cell(stay.get("check_in") or "—")],
+            ["Check-out", cell(stay.get("check_out") or "—")],
             ["Number of Nights", f"{nights} night{'s' if nights != 1 else ''}"],
             ["Per-night Rate", f"₹ {rate:.2f}" if rate else "—"],
             ["Total Amount", f"₹ {float(expense.get('total', 0)):.2f}"],
         ], colWidths=[55 * mm, 123 * mm])
         stay_tbl.setStyle(TableStyle([
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
             ("FONTNAME", (0, 0), (-1, -1), FONT),
             ("FONTSIZE", (0, 0), (-1, -1), 9),
             ("TEXTCOLOR", (0, 0), (0, -1), MUTED),
@@ -391,11 +421,12 @@ def build_pdf_bytes(expense: dict, user: dict) -> bytes:
     if trip and (trip.get("from_text") or trip.get("to_text") or trip.get("pickup_lat") is not None):
         story.append(Paragraph("TRIP DETAILS", h2_st))
         trip_tbl = Table([
-            ["From", trip.get("from_text") or "—"],
-            ["To", trip.get("to_text") or "—"],
+            ["From", cell(trip.get("from_text") or "—")],
+            ["To", cell(trip.get("to_text") or "—")],
             ["Amount", f"₹ {float(expense.get('total', 0)):.2f}"],
         ], colWidths=[45 * mm, 133 * mm])
         trip_tbl.setStyle(TableStyle([
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
             ("FONTNAME", (0, 0), (-1, -1), FONT),
             ("FONTSIZE", (0, 0), (-1, -1), 9),
             ("TEXTCOLOR", (0, 0), (0, -1), MUTED),
@@ -477,7 +508,7 @@ def build_pdf_bytes(expense: dict, user: dict) -> bytes:
         "For corporate reimbursement, attach this invoice to your expense report.", sub_st))
     story.append(Spacer(1, 8))
     story.append(Paragraph(
-        f"Bill generated by <b>Bill4Pay Global LLP</b> | {_fmt_ist()} | BILL4PE © 2026 | www.bill4pay.com",
+        f"Bill generated by <b>BILL4PE</b> | {_fmt_ist()} | BILL4PE © 2026 | bill4pe.com",
         sub_st,
     ))
 

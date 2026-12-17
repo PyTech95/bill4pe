@@ -71,10 +71,10 @@ async def test_existing_login_and_modern_login_share_account_without_rotating_ol
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("path,headers,allowed", [
-    ("/api/ai/suggest", {}, True), ("/api/v2/ai/suggest", {}, False),
+    ("/api/ai/suggest", {}, False), ("/api/v2/ai/suggest", {}, False),
     ("/api/ai/suggest", {"X-Bill4Pe-Platform": "ios"}, False),
 ])
-async def test_original_ai_request_stays_legacy_but_new_paths_and_ios_do_not_downgrade(context, monkeypatch, path, headers, allowed):
+async def test_no_ai_without_a_recorded_choice_on_any_route(context, monkeypatch, path, headers, allowed):
     database, http = context
     await database.users.insert_one({"id": "person", "user_type": "individual"})
     provider = AsyncMock(return_value='["Lunch"]')
@@ -105,6 +105,11 @@ async def test_web_withdrawal_stops_old_app_processing_without_invalidating_logi
     await database.users.insert_one({"id": "person", "user_type": "individual"})
     provider = AsyncMock(return_value='["Lunch"]')
     monkeypatch.setattr(ai, "gemini_text", provider)
+    monkeypatch.setenv("GEMINI_DATA_PROCESSING_APPROVED", "true")
+    assert http.post("/api/ai/suggest-items", headers=session(), json={"query": "Lu"}).status_code == 403
+    grant = http.put("/api/v2/privacy/consent", headers=session(modern=True), json={
+        "version": privacy_consent.CONSENT_VERSION, "ai_allowed": True, "location_lookup_allowed": False})
+    assert grant.status_code == 200, grant.text
     assert http.post("/api/ai/suggest-items", headers=session(), json={"query": "Lu"}).status_code == 200
     choice = http.put("/api/v2/privacy/consent", headers=session(modern=True), json={
         "version": privacy_consent.CONSENT_VERSION, "ai_allowed": False, "location_lookup_allowed": False})
@@ -129,6 +134,8 @@ async def test_old_receipt_upload_and_cross_version_wallet_retry_keep_one_bill_o
     database, http = context
     await database.users.insert_one({"id": "person", "user_type": "individual", "wallet_balance": 50,
                                     "wallet_pin_hash": security.hash_pw("1234")})
+    monkeypatch.setenv("GEMINI_DATA_PROCESSING_APPROVED", "true")
+    await privacy_consent.save_consent({"id": "person"}, ai_allowed=True, location_lookup_allowed=False)
     async def fee_percent(user):
         return "1"
     monkeypatch.setattr(manual, "_fee_percent_for_user", fee_percent)

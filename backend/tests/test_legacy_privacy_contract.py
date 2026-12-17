@@ -1,4 +1,4 @@
-"""Old request behavior is explicit, version scoped, and never a consent grant."""
+"""Old app requests follow the same recorded-consent rule as every other client."""
 import os
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -35,17 +35,29 @@ async def database(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_legacy_request_preserves_processing_without_fabricating_a_choice(database, monkeypatch):
-    provider = AsyncMock(return_value='["Lunch"]')
+async def test_legacy_request_without_a_choice_is_blocked_like_every_client(database, monkeypatch):
+    """Since the 9 Dec 2026 production change, old app requests need a recorded grant too."""
+    provider = AsyncMock(side_effect=AssertionError("Unconsented legacy data must not reach Gemini"))
     monkeypatch.setattr(ai, "gemini_text", provider)
     before = await database.users.find_one({"id": "person"})
+    with pytest.raises(HTTPException) as failure:
+        await ai.suggest_items({"query": "Lu"}, user=LEGACY)
+    assert failure.value.status_code == 403
+    assert failure.value.detail["code"] == "AI_CONSENT_REQUIRED"
+    provider.assert_not_awaited()
+    assert await database.users.find_one({"id": "person"}) == before
+    assert (await consent.get_consent(LEGACY))["ai_allowed"] is False
+    assert consent.ai_processing_available(LEGACY) is consent.ai_available()
+
+
+@pytest.mark.asyncio
+async def test_legacy_request_with_a_current_grant_reaches_gemini(database, monkeypatch):
+    monkeypatch.setenv("GEMINI_DATA_PROCESSING_APPROVED", "true")
+    await consent.save_consent({"id": "person"}, ai_allowed=True, location_lookup_allowed=False)
+    provider = AsyncMock(return_value='["Lunch"]')
+    monkeypatch.setattr(ai, "gemini_text", provider)
     assert await ai.suggest_items({"query": "Lu"}, user=LEGACY) == {"suggestions": ["Lunch"]}
     provider.assert_awaited_once()
-    assert await database.users.find_one({"id": "person"}) == before
-    state = await consent.get_consent(LEGACY)
-    assert state["ai_allowed"] is False  # Existing behavior is not a user grant.
-    assert state["ai_available"] is False  # Public modern/operator gate stays truthful.
-    assert consent.ai_processing_available(LEGACY) is True
 
 
 @pytest.mark.asyncio
@@ -116,11 +128,12 @@ async def test_legacy_contract_can_be_retired_explicitly(database, monkeypatch):
 
 @pytest.mark.asyncio
 async def test_missing_provider_key_still_blocks_legacy_dispatch(database, monkeypatch):
+    monkeypatch.setenv("GEMINI_DATA_PROCESSING_APPROVED", "true")
+    await consent.save_consent({"id": "person"}, ai_allowed=True, location_lookup_allowed=False)
     monkeypatch.setattr(llm, "has_gemini", lambda: False)
     with pytest.raises(HTTPException) as failure:
         await consent.require_ai_consent(LEGACY)
     assert failure.value.status_code == 503
-    assert "privacy_consent" not in await database.users.find_one({"id": "person"})
 
 
 @pytest.mark.asyncio
@@ -144,8 +157,23 @@ async def proof_transaction(database):
 
 
 @pytest.mark.asyncio
-async def test_unchanged_legacy_receipt_payload_reaches_existing_ocr_checks(database, monkeypatch):
+async def test_unchanged_legacy_receipt_payload_without_a_choice_goes_to_manual_review(database, monkeypatch):
     from services import receipt_verify
+    provider = AsyncMock(side_effect=AssertionError("Unconsented legacy receipt must not reach Gemini"))
+    monkeypatch.setattr(receipt_verify, "verify_receipt", provider)
+    result = await manual.submit_proof(LEGACY, "txn", image_bytes=b"image", mime="image/jpeg",
+                                       proof_record=await proof_transaction(database))
+    assert result["processing_method"] == "manual_review"
+    assert result["merchant_verification_status"] == "review_required"
+    provider.assert_not_awaited()
+    assert "privacy_consent" not in await database.users.find_one({"id": "person"})
+
+
+@pytest.mark.asyncio
+async def test_unchanged_legacy_receipt_payload_with_a_grant_reaches_existing_ocr_checks(database, monkeypatch):
+    from services import receipt_verify
+    monkeypatch.setenv("GEMINI_DATA_PROCESSING_APPROVED", "true")
+    await consent.save_consent({"id": "person"}, ai_allowed=True, location_lookup_allowed=False)
     provider = AsyncMock(return_value={"verification_status": "verified", "extracted_utr": "123456789012"})
     monkeypatch.setattr(receipt_verify, "verify_receipt", provider)
     result = await manual.submit_proof(LEGACY, "txn", image_bytes=b"image", mime="image/jpeg",
@@ -154,7 +182,6 @@ async def test_unchanged_legacy_receipt_payload_reaches_existing_ocr_checks(data
     assert result["processing_method"] == "gemini"
     assert result["fee_status"] == "due"
     provider.assert_awaited_once()
-    assert "privacy_consent" not in await database.users.find_one({"id": "person"})
 
 
 @pytest.mark.asyncio

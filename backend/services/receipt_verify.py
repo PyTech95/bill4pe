@@ -20,9 +20,26 @@ from core.security import now_iso
 from services.llm import gemini_vision, has_gemini
 from services.prompts import PAYMENT_RECEIPT_PROMPT
 
-SUCCESS_MARKERS = ("success", "completed", "complete", "paid", "done", "sent")
-FAIL_MARKERS = ("fail", "declin", "cancel", "reject")
-PENDING_MARKERS = ("pending", "process", "initiat", "progress", "wait")
+# OCR returns the receipt's exact wording, not a trusted success enum. Match
+# complete words and evaluate negative/unfinished wording before positive words.
+# Otherwise "unsuccessful"/"unpaid" and "not completed" become false successes.
+_SUCCESS_STATUS = re.compile(r"\b(?:success(?:ful(?:ly)?)?|completed?|paid|done|sent)\b")
+_FAILED_STATUS = re.compile(
+    r"\b(?:fail(?:ed|ure)?|declin(?:e|ed)|cancel(?:led|ed)?|reject(?:ed|ion)?|"
+    r"unsuccessful(?:ly)?|unpaid|revers(?:al|ed)|refund(?:s|ed|ing)?)\b"
+)
+_PENDING_STATUS = re.compile(r"\b(?:pending|processing|process|initiated?|in\s+progress|wait(?:ing)?|awaiting)\b")
+_NEGATED_SUCCESS = re.compile(
+    r"\b(?:no|not|never|wasn't|isn't|hasn't|haven't|didn't|cannot|can't)\b"
+    r"(?:[\s:,_/()\[\]\-–—]+[a-z]+){0,3}[\s:,_/()\[\]\-–—]+"
+    r"(?:success(?:ful(?:ly)?)?|completed?|paid|done|sent)\b"
+)
+_UNCONFIRMED_STATUS = re.compile(
+    r"\b(?:unconfirmed|unverified)\b|"
+    r"\b(?:not|never|wasn't|isn't|hasn't|haven't)\b"
+    r"(?:[\s:,_/()\[\]\-–—]+[a-z]+){0,3}[\s:,_/()\[\]\-–—]+"
+    r"(?:confirmed|verified|received|settled)\b"
+)
 
 DUP_MSG = "This payment reference has already been used"
 
@@ -59,14 +76,19 @@ def _money_to_paise(v):
 
 
 def _classify_status(raw) -> str:
-    s = (raw or "").strip().lower()
+    s = str(raw or "").strip().lower().replace("’", "'")
     if not s:
         return "unknown"
-    if any(k in s for k in FAIL_MARKERS):
+    if _FAILED_STATUS.search(s) or _NEGATED_SUCCESS.search(s):
         return "failed"
-    if any(k in s for k in PENDING_MARKERS):
+    if _PENDING_STATUS.search(s):
         return "pending"
-    if any(k in s for k in SUCCESS_MARKERS):
+    # A positive word alone cannot establish success when the same status
+    # explicitly says its confirmation/receipt is unavailable. Keep that case
+    # in manual review instead of declaring that the payment failed or passed.
+    if _UNCONFIRMED_STATUS.search(s):
+        return "unknown"
+    if _SUCCESS_STATUS.search(s):
         return "success"
     return "unknown"
 
@@ -108,17 +130,35 @@ def upi_match(expected, got):
     e, g = normalize_upi(expected), normalize_upi(got)
     if not e or not g:
         return None
-    if e == g:
-        return True
     eu, _, ed = e.partition("@")
     gu, _, gd = g.partition("@")
-    if ed and gd and ed != gd:
-        return False
-    et = re.sub(r"[x*•]+", "", eu)
-    gt = re.sub(r"[x*•]+", "", gu)
-    if not et or not gt:
+    # A missing/malformed domain cannot establish a receiver match. Different
+    # complete domains are an explicit mismatch, even when usernames are masked.
+    domain = re.compile(r"[a-z0-9]+(?:[.-][a-z0-9]+)*")
+    if not domain.fullmatch(ed) or not domain.fullmatch(gd):
         return None
-    full, tail = (eu, gt) if len(et) >= len(gt) else (gu, et)
+    if ed != gd:
+        return False
+
+    def masked_tail(handle):
+        # Only an actual leading mask may use suffix matching. A literal 'x'
+        # elsewhere in a complete UPI username is not evidence of masking.
+        mask = re.fullmatch(r"(?:x{2,}|[*•]+)([a-z0-9._-]*)", handle)
+        return mask.group(1) if mask else None
+
+    et, gt = masked_tail(eu), masked_tail(gu)
+    if et is None and gt is None:
+        if not re.fullmatch(r"[a-z0-9._-]+", eu) or not re.fullmatch(r"[a-z0-9._-]+", gu):
+            return None
+        return e == g
+    if et is not None and gt is not None:
+        # Two partial/fully masked values do not identify a complete receiver.
+        if not et or not gt:
+            return None
+        return False if not (et.endswith(gt) or gt.endswith(et)) else None
+    full, tail = (gu, et) if et is not None else (eu, gt)
+    if not tail:
+        return None
     return full.endswith(tail)
 
 
