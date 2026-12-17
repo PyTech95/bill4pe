@@ -2,7 +2,7 @@
 import re
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 
 from core.config import logger
 from core.db import db
@@ -34,8 +34,10 @@ async def _session_result(uid: str, request: Request):
 
 
 @router.get("/auth/public-settings")
-async def public_auth_settings():
+async def public_auth_settings(response: Response):
     """Non-secret values required before login (signup copy and OTP UX)."""
+    # Admin changes must show at once; no browser or proxy may keep an old amount.
+    response.headers["Cache-Control"] = "no-store"
     from services.app_settings import get_runtime_settings
     settings = await get_runtime_settings()
     return {

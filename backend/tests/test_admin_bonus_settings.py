@@ -68,8 +68,10 @@ async def credits(database, uid):
 
 def test_defaults_are_used_until_the_admin_saves_a_value(context):
     _, http = context
-    data = http.get("/api/auth/public-settings").json()
+    res = http.get("/api/auth/public-settings")
+    data = res.json()
     assert data["welcome_bonus"] == 50 and data["referral_bonus"] == 50
+    assert res.headers["cache-control"] == "no-store"  # admin changes show at once
 
 
 @pytest.mark.asyncio
