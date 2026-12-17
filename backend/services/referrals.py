@@ -4,9 +4,9 @@ from typing import Optional
 import secrets
 import uuid
 
-from core.config import REFERRAL_BONUS
 from core.db import db
 from core.security import now_iso
+from services.app_settings import get_referral_bonus
 
 
 _REF_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # no 0/1/I/O
@@ -32,7 +32,7 @@ async def ensure_referral_code(uid: str) -> str:
 
 
 async def apply_referral(new_user_id: str, referrer_code: Optional[str]) -> Optional[str]:
-    """If referrer_code is valid and isn't self, credit ₹50 to both users.
+    """If referrer_code is valid and isn't self, credit the admin-set referral bonus to both users.
     Returns referrer name or None."""
     if not referrer_code:
         return None
@@ -46,6 +46,7 @@ async def apply_referral(new_user_id: str, referrer_code: Optional[str]) -> Opti
     existing = await db.referrals.find_one({"referee_id": new_user_id})
     if existing:
         return None
+    bonus = await get_referral_bonus()
     # Credit both
     now = now_iso()
     rid = str(uuid.uuid4())
@@ -53,27 +54,29 @@ async def apply_referral(new_user_id: str, referrer_code: Optional[str]) -> Opti
         "id": rid,
         "referrer_id": referrer["id"],
         "referee_id": new_user_id,
-        "bonus_each": REFERRAL_BONUS,
+        "bonus_each": bonus,
         "created_at": now,
     })
+    if bonus <= 0:
+        return referrer.get("name")  # Admin set ₹0: record the referral, credit nothing.
     # Referrer
     await db.users.update_one(
         {"id": referrer["id"]},
-        {"$inc": {"wallet_balance": REFERRAL_BONUS}},
+        {"$inc": {"wallet_balance": bonus}},
     )
     await db.wallet_txns.insert_one({
         "id": str(uuid.uuid4()), "user_id": referrer["id"], "type": "credit",
-        "amount": REFERRAL_BONUS, "reason": "Referral bonus (friend joined)",
+        "amount": bonus, "reason": "Referral bonus (friend joined)",
         "created_at": now,
     })
     # Referee
     await db.users.update_one(
         {"id": new_user_id},
-        {"$inc": {"wallet_balance": REFERRAL_BONUS}},
+        {"$inc": {"wallet_balance": bonus}},
     )
     await db.wallet_txns.insert_one({
         "id": str(uuid.uuid4()), "user_id": new_user_id, "type": "credit",
-        "amount": REFERRAL_BONUS, "reason": f"Welcome referral bonus (invited by {referrer.get('name','a friend')})",
+        "amount": bonus, "reason": f"Welcome referral bonus (invited by {referrer.get('name','a friend')})",
         "created_at": now,
     })
     return referrer.get("name")

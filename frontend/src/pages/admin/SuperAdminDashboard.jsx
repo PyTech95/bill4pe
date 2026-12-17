@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { useAuth } from '@/lib/auth';
 import { toast } from 'sonner';
 import api from '@/lib/api';
+import { setBonusSettings } from '@/lib/bonusSettings';
 import ManualReceiptReview from '@/components/ManualReceiptReview';
 
 const fmtMoney = (n) => `₹${Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -56,7 +57,7 @@ export default function SuperAdminDashboard() {
   const [runtime, setRuntime] = useState({
     otp_mode: 'development', otp_provider: 'msg91', otp_api_key: '',
     otp_expiry_minutes: 5, otp_resend_seconds: 60, otp_max_requests: 5,
-    otp_lock_minutes: 15, welcome_bonus: 50,
+    otp_lock_minutes: 15, welcome_bonus: '', referral_bonus: '',
   });
   const [savingRuntime, setSavingRuntime] = useState(false);
   const [savingBonus, setSavingBonus] = useState(false);
@@ -158,13 +159,16 @@ export default function SuperAdminDashboard() {
   };
   const saveWelcomeBonus = async () => {
     const amount = Number(runtime.welcome_bonus);
-    if (!Number.isFinite(amount) || amount < 0) return toast.error('Enter a valid welcome bonus');
+    const referral = Number(runtime.referral_bonus);
+    if (runtime.welcome_bonus === '' || !Number.isFinite(amount) || amount < 0) return toast.error('Enter a valid welcome bonus');
+    if (runtime.referral_bonus === '' || !Number.isFinite(referral) || referral < 0) return toast.error('Enter a valid referral bonus');
     setSavingBonus(true);
     try {
-      const { data } = await api.put('/superadmin/runtime-settings', { welcome_bonus: amount });
-      setRuntime((old) => ({ ...old, welcome_bonus: data.welcome_bonus }));
-      toast.success(`Welcome bonus updated to ${fmtMoney(data.welcome_bonus)}`);
-    } catch (e) { toast.error(e?.response?.data?.detail || 'Welcome bonus update failed'); }
+      const { data } = await api.put('/superadmin/runtime-settings', { welcome_bonus: amount, referral_bonus: referral });
+      setRuntime((old) => ({ ...old, welcome_bonus: data.welcome_bonus, referral_bonus: data.referral_bonus }));
+      setBonusSettings({ welcomeBonus: data.welcome_bonus, referralBonus: data.referral_bonus });
+      toast.success(`Welcome bonus ${fmtMoney(data.welcome_bonus)}, referral bonus ${fmtMoney(data.referral_bonus)} saved`);
+    } catch (e) { toast.error(e?.response?.data?.detail || 'Bonus update failed'); }
     finally { setSavingBonus(false); }
   };
   const handleDelete = async (u) => {
@@ -459,16 +463,24 @@ export default function SuperAdminDashboard() {
         {tab === 'settings' && (
           <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="max-w-3xl space-y-5">
             <div className="rounded-2xl bg-white border border-slate-200 p-6" data-testid="welcome-bonus-settings-card">
-              <div className="font-display font-bold text-navy text-lg">Welcome wallet bonus</div>
-              <p className="text-xs text-slate-500 mt-1">This amount is credited to every newly registered user and shown on the signup screen.</p>
-              <div className="mt-5 max-w-sm">
-                <label className="text-xs font-semibold text-slate-600">Bonus amount (₹)</label>
-                <AmountInput value={runtime.welcome_bonus} aria-label="Welcome bonus in rupees"
-                  onChange={(e) => setRuntime({ ...runtime, welcome_bonus: e.target.value })}
-                  className="mt-1 h-12 rounded-xl font-mono text-lg" data-testid="welcome-bonus-input" />
+              <div className="font-display font-bold text-navy text-lg">Welcome and referral bonus</div>
+              <p className="text-xs text-slate-500 mt-1">These amounts are credited to wallets and shown on every screen of the web, Android and iOS apps. Set 0 to turn a bonus off.</p>
+              <div className="mt-5 grid sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="text-xs font-semibold text-slate-600">Welcome bonus for each new user (₹)</label>
+                  <AmountInput value={runtime.welcome_bonus} aria-label="Welcome bonus in rupees"
+                    onChange={(e) => setRuntime({ ...runtime, welcome_bonus: e.target.value })}
+                    className="mt-1 h-12 rounded-xl font-mono text-lg" data-testid="welcome-bonus-input" />
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-slate-600">Referral bonus, paid to both friends (₹)</label>
+                  <AmountInput value={runtime.referral_bonus} aria-label="Referral bonus in rupees"
+                    onChange={(e) => setRuntime({ ...runtime, referral_bonus: e.target.value })}
+                    className="mt-1 h-12 rounded-xl font-mono text-lg" data-testid="referral-bonus-input" />
+                </div>
               </div>
               <Button onClick={saveWelcomeBonus} disabled={savingBonus} className="mt-5 h-12 px-6 rounded-full bg-brand text-white">
-                <Save className="w-4 h-4 mr-2" />{savingBonus ? 'Saving...' : 'Save welcome bonus'}
+                <Save className="w-4 h-4 mr-2" />{savingBonus ? 'Saving...' : 'Save bonus amounts'}
               </Button>
             </div>
             <div className="rounded-2xl bg-white border border-slate-200 p-6" data-testid="otp-runtime-settings-card">

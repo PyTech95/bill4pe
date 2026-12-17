@@ -8,6 +8,7 @@ import {
 import { useAuth } from '@/lib/auth';
 import { CATEGORIES, catByKey } from '@/lib/categories';
 import api from '@/lib/api';
+import { useBonusSettings, formatBonus } from '@/lib/bonusSettings';
 import { VoiceExpense } from '@/components/VoiceExpense';
 import { ReceiptScan } from '@/components/ReceiptScan';
 
@@ -23,6 +24,7 @@ const greet = () => {
 const todayKey = () => new Date().toISOString().slice(0, 10);
 
 export default function Splash() {
+  const { referralBonus } = useBonusSettings();
   const nav = useNavigate();
   const { user } = useAuth();
   const [stats, setStats] = useState({ total: 0, today: 0, count: 0 });
@@ -292,7 +294,7 @@ export default function Splash() {
           <div className="flex-1 min-w-0">
             <div className="text-[10px] uppercase tracking-[0.25em] text-brand/90 font-bold">Refer & earn</div>
             <div className="font-display font-bold text-base mt-0.5 leading-tight">
-              Invite a friend, both get ₹50
+              {referralBonus > 0 ? `Invite a friend, both get ${formatBonus(referralBonus)}` : 'Invite a friend to BILL4PE'}
             </div>
           </div>
           <ChevronRight className="w-5 h-5 text-brand transition-transform group-hover:translate-x-1" />

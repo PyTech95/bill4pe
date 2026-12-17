@@ -10,6 +10,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { toast } from 'sonner';
 import api from '@/lib/api';
+import { useBonusSettings, formatBonus } from '@/lib/bonusSettings';
 import { useAuth } from '@/lib/auth';
 import AIStatusBadge from '@/components/AIStatusBadge';
 import { clearSharedInvoiceCache } from '@/lib/invoiceDocuments';
@@ -17,6 +18,7 @@ import LegalLinks from '@/components/LegalLinks';
 import { PrivacyControls } from '@/components/ConsentDialogs';
 
 export default function Profile() {
+  const { referralBonus } = useBonusSettings();
   const nav = useNavigate();
   const { user, logout, refreshUser } = useAuth();
   const [name, setName] = useState(user?.name || '');
@@ -231,7 +233,7 @@ export default function Profile() {
           <Gift className="w-5 h-5" />
         </div>
         <div className="flex-1 text-left">
-          <div className="font-semibold text-navy">Refer & earn ₹50</div>
+          <div className="font-semibold text-navy">Refer & earn{referralBonus > 0 ? ` ${formatBonus(referralBonus)}` : ''}</div>
           <div className="text-xs text-slate-500">Invite a friend, both get wallet credit</div>
         </div>
         <ChevronRight className="w-4 h-4 text-slate-300" />

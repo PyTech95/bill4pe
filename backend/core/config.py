@@ -111,7 +111,7 @@ def compute_fee_breakdown(merchant_amount_paise: int, fee_percent) -> dict:
 # Business constants
 BILL_FEE_PERCENT = 0.01   # 1% of expense total (LEGACY reimbursement fee)
 BILL_FEE_MIN = 1.0        # Minimum convenience fee (₹)
-REFERRAL_BONUS = 50.0
+REFERRAL_BONUS = 50.0  # Legacy default only; the live amount is the Super Admin runtime setting.
 DEMO_OTP = os.environ.get("DEMO_OTP", "123456")
 FAV_ALLOWED_CATEGORIES = {"pantry", "grocery"}
 FAV_MAX_PER_CATEGORY = 20

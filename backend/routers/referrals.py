@@ -2,9 +2,9 @@
 from typing import List
 from fastapi import APIRouter, Depends, HTTPException
 
-from core.config import REFERRAL_BONUS
 from core.db import db
 from core.security import get_current_user
+from services.app_settings import get_referral_bonus
 from services.referrals import ensure_referral_code
 
 router = APIRouter(tags=["referrals"])
@@ -13,6 +13,7 @@ router = APIRouter(tags=["referrals"])
 @router.get("/referrals/me")
 async def referrals_me(user=Depends(get_current_user)):
     code = await ensure_referral_code(user["id"])
+    bonus = await get_referral_bonus()
     refs = await db.referrals.find(
         {"referrer_id": user["id"]}, {"_id": 0}
     ).sort("created_at", -1).to_list(500)
@@ -24,13 +25,13 @@ async def referrals_me(user=Depends(get_current_user)):
         items.append({
             "id": r["id"],
             "referee_name": (ref_user or {}).get("name", "Friend"),
-            "bonus": float(r.get("bonus_each", REFERRAL_BONUS)),
+            "bonus": float(r.get("bonus_each", bonus)),
             "joined_at": r.get("created_at"),
         })
     earnings = round(sum(i["bonus"] for i in items), 2)
     return {
         "code": code,
-        "bonus_per_referral": REFERRAL_BONUS,
+        "bonus_per_referral": bonus,
         "total_referrals": len(items),
         "total_earnings": earnings,
         "referrals": items,
@@ -45,4 +46,4 @@ async def referrals_validate(code: str):
     ref = await db.users.find_one({"referral_code": code}, {"_id": 0, "name": 1})
     if not ref:
         raise HTTPException(404, "Invalid code")
-    return {"valid": True, "referrer_name": ref.get("name", "A friend"), "bonus": REFERRAL_BONUS}
+    return {"valid": True, "referrer_name": ref.get("name", "A friend"), "bonus": await get_referral_bonus()}
