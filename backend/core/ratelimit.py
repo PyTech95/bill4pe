@@ -5,6 +5,7 @@ lightweight (single-instance, in-process) — enough to blunt brute-force logins
 and welcome-bonus registration abuse. For multi-instance production, swap the
 store for Redis.
 """
+import ipaddress
 import time
 from collections import defaultdict, deque
 
@@ -17,6 +18,7 @@ RULES = {
     "/api/auth/register": (5, 60),
     "/api/auth/otp": (10, 60),
     "/api/payments": (30, 60),
+    "/api/contact": (5, 60),
 }
 
 _hits: dict = defaultdict(deque)
@@ -31,6 +33,37 @@ def _rule_for(path: str):
     return None, None
 
 
+_PROXY_NETWORKS = tuple(ipaddress.ip_network(net) for net in (
+    "127.0.0.0/8", "::1/128", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7",
+))
+
+
+def _is_trusted_proxy(host: str) -> bool:
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return any(ip in net for net in _PROXY_NETWORKS)
+
+
+def client_ip(request) -> str:
+    """The address that actually connected, or the one our own proxy saw.
+
+    X-Forwarded-For is written by the client first and by each proxy after it,
+    so its first entry is whatever the caller chose. Only when the direct peer
+    is our own reverse proxy (loopback/private, e.g. nginx on the VPS) do we
+    use the entry that proxy appended: the last one, or X-Real-IP.
+    """
+    peer = request.client.host if request.client else ""
+    if peer and not _is_trusted_proxy(peer):
+        return peer
+    forwarded = [part.strip() for part in request.headers.get("x-forwarded-for", "").split(",") if part.strip()]
+    if forwarded:
+        return forwarded[-1]
+    real_ip = request.headers.get("x-real-ip", "").strip()
+    return real_ip or peer or "unknown"
+
+
 class RateLimitMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request, call_next):
         path = request.url.path
@@ -39,9 +72,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
             return await call_next(request)
 
         max_req, window = rule
-        client_ip = (request.headers.get("x-forwarded-for", "").split(",")[0].strip()
-                     or (request.client.host if request.client else "unknown"))
-        key = f"{client_ip}:{prefix}"
+        key = f"{client_ip(request)}:{prefix}"
         now = time.time()
         q = _hits[key]
         while q and now - q[0] > window:
