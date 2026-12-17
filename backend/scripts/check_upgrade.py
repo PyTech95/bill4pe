@@ -51,11 +51,23 @@ async def inspect_database(database, env):
         template_id = str(env.get("MSG91_OTP_TEMPLATE_ID", "")).strip()
         if not template_id or template_id.upper().startswith(("REPLACE", "CHANGE_ME", "EXAMPLE")):
             findings.append(("FAIL", "MSG91 OTP template is missing. Set MSG91_OTP_TEMPLATE_ID and verify live SMS before switching services."))
+    if not production and mode == "development":
+        findings.append(("WARN", "APP_ENV/ENV is not production, so Demo OTP codes can appear on screen without the server opt-in. Set APP_ENV=production on the live server."))
+    from core.admin_password_policy import admin_password_problem, is_placeholder
+    admin_email = env.get("SUPER_ADMIN_EMAIL", "").strip().lower()
+    admin_password = env.get("SUPER_ADMIN_PASSWORD", "")
+    rotation = env.get("ROTATE_SUPER_ADMIN_PASSWORD_ON_STARTUP", "false").strip().lower() == "true"
     admin = await database.users.find_one({"is_super_admin": True, "is_deleted": {"$ne": True}, "is_active": {"$ne": False}}, {"id": 1})
-    if not admin and env.get("SUPER_ADMIN_EMAIL") and len(env.get("SUPER_ADMIN_PASSWORD", "")) < 12:
-        findings.append(("FAIL", "New platform-admin bootstrap needs a unique password of at least 12 characters."))
-    if not admin and not (env.get("SUPER_ADMIN_EMAIL") and env.get("SUPER_ADMIN_PASSWORD")):
+    configured_admin = None
+    if not is_placeholder(admin_email):
+        configured_admin = await database.users.find_one({"email": admin_email, "is_super_admin": True, "is_deleted": {"$ne": True}}, {"id": 1})
+    bootstrap_needed = not is_placeholder(admin_email) and (rotation or not configured_admin)
+    if bootstrap_needed and admin_password and admin_password_problem(admin_password, admin_email):
+        findings.append(("FAIL", "Platform-admin bootstrap/rotation password does not meet the policy (12+ characters, not a placeholder, known password or the email). Startup would log 'Super admin seed failed'. Fix it in the service environment or use scripts/set_admin_password.py."))
+    if not admin and not (not is_placeholder(admin_email) and admin_password):
         findings.append(("FAIL", "No active platform admin or explicit bootstrap is configured for manual receipt review."))
+    if configured_admin and admin_password and not rotation:
+        findings.append(("INFO", "The configured platform admin exists; SUPER_ADMIN_PASSWORD is unused and can be removed from the service environment."))
     if await database.users.count_documents({"user_type": "corporate", "role": "admin", "company_id": {"$ne": None}, "is_deleted": {"$ne": True}}):
         findings.append(("INFO", "Corporate admins exist. Confirm company.admin_id membership in staging; tenant access checks remain enforced."))
     choices = await database.users.count_documents({"privacy_consent": {"$exists": True}, "is_deleted": {"$ne": True}})

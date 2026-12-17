@@ -43,7 +43,7 @@ async def public_auth_settings(response: Response):
     return {
         "welcome_bonus": settings["welcome_bonus"],
         "referral_bonus": settings["referral_bonus"],
-        "otp_mode": settings.get("otp_mode", "development"),
+        "otp_mode": settings.get("otp_mode", "production"),
         "otp_resend_seconds": int(settings.get("otp_resend_seconds", 60)),
     }
 

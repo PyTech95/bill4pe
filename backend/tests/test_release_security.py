@@ -95,3 +95,48 @@ async def test_fresh_configured_admin_and_weak_bootstrap_refused(database, monke
     account = await database.users.find_one({"id": uid})
     assert account["is_super_admin"] is True
     assert security.check_pw("unique-operator-password-for-test", account["password"])
+
+
+@pytest.mark.asyncio
+async def test_existing_admin_restart_ignores_old_weak_env_password(database, monkeypatch):
+    """Regression: a legacy short password left in .env must not fail every restart."""
+    monkeypatch.setenv("SUPER_ADMIN_EMAIL", "operator@example.com")
+    monkeypatch.setenv("SUPER_ADMIN_PASSWORD", "Bill4Pe@2026")
+    previous = security.hash_pw("old-unique-admin-password")
+    await database.users.insert_one({"id": "admin", "email": "operator@example.com", "password": previous, "is_super_admin": True})
+    assert await seed.seed_super_admin() == "admin"
+    account = await database.users.find_one({"id": "admin"})
+    assert account["password"] == previous and account["role"] == "superadmin"
+
+
+@pytest.mark.asyncio
+async def test_weak_rotation_or_promotion_is_refused_without_changing_password(database, monkeypatch):
+    monkeypatch.setenv("SUPER_ADMIN_EMAIL", "operator@example.com")
+    monkeypatch.setenv("SUPER_ADMIN_PASSWORD", "Bill4Pe@2026")
+    previous = security.hash_pw("old-unique-admin-password")
+    await database.users.insert_many([
+        {"id": "admin", "email": "operator@example.com", "password": previous, "is_super_admin": True},
+    ])
+    monkeypatch.setenv("ROTATE_SUPER_ADMIN_PASSWORD_ON_STARTUP", "true")
+    with pytest.raises(ValueError) as error:
+        await seed.seed_super_admin()
+    assert "Bill4Pe@2026" not in str(error.value)
+    assert (await database.users.find_one({"id": "admin"}))["password"] == previous
+    monkeypatch.delenv("ROTATE_SUPER_ADMIN_PASSWORD_ON_STARTUP")
+    await database.users.insert_one({"id": "plain", "email": "member@example.com", "password": previous})
+    monkeypatch.setenv("SUPER_ADMIN_EMAIL", "member@example.com")
+    with pytest.raises(ValueError):
+        await seed.seed_super_admin()
+    assert (await database.users.find_one({"id": "plain"})).get("is_super_admin") is None
+
+
+@pytest.mark.asyncio
+async def test_example_placeholders_never_become_admin_credentials(database, monkeypatch):
+    monkeypatch.setenv("SUPER_ADMIN_EMAIL", "REPLACE_WITH_PLATFORM_ADMIN_EMAIL")
+    monkeypatch.setenv("SUPER_ADMIN_PASSWORD", "unique-operator-password-for-test")
+    assert await seed.seed_super_admin() is None
+    monkeypatch.setenv("SUPER_ADMIN_EMAIL", "operator@example.com")
+    monkeypatch.setenv("SUPER_ADMIN_PASSWORD", "REPLACE_WITH_UNIQUE_12_PLUS_CHARACTER_PASSWORD")
+    with pytest.raises(ValueError):
+        await seed.seed_super_admin()
+    assert await database.users.count_documents({}) == 0
