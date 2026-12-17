@@ -105,3 +105,13 @@ def test_resend_receives_the_attachment_without_network(monkeypatch):
     attachment = {'filename': 'test.pdf', 'content': base64.b64encode(b'%PDF-test').decode()}
     assert asyncio.run(email.send_email('client@example.com', 'Test', '<p>Test</p>', attachments=[attachment])) == 'offline-email'
     assert send.call_args.args[0]['attachments'] == [attachment]
+
+
+def test_email_verify_button_ignores_client_supplied_link(setup):
+    client, _, sender = setup
+    response = client.post('/api/bills/expense-1/email', json={
+        'recipient_email': 'client@example.com', 'verify_url': 'https://phish.example/login'})
+    assert response.status_code == 200
+    html = sender.call_args.args[2]
+    assert 'phish.example' not in html
+    assert 'https://www.bill4pe.com/verify/BILL-TEST-001' in html
