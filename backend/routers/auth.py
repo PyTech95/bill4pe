@@ -40,7 +40,7 @@ async def public_auth_settings():
     settings = await get_runtime_settings()
     return {
         "welcome_bonus": max(0, float(settings.get("welcome_bonus", 50))),
-        "otp_mode": settings.get("otp_mode", "development"),
+        "otp_mode": settings.get("otp_mode", "production"),
         "otp_resend_seconds": int(settings.get("otp_resend_seconds", 60)),
     }
 
