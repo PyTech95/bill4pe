@@ -466,3 +466,27 @@ async def test_refund_reversed_event_requires_audited_reconciliation_instead_of_
     assert any(event["type"] == "REFUND_REVERSED" and event["action"] == "requires_reconciliation"
         for event in state.db.apple_iap_notifications.docs)
     assert (await state.db.users.find_one({"id": state.user["id"]}))["wallet_balance"] == 7.5
+
+
+@pytest.mark.asyncio
+async def test_account_switch_replay_is_refused_then_owner_is_credited_exactly_once(state):
+    """StoreKit can replay account A's unfinished consumable while B is signed in.
+
+    B must be refused without a claim; A then receives exactly one +100 credit,
+    and every later retry (including B again) changes nothing.
+    """
+    signed, _ = await purchase(state)
+    with pytest.raises(iap.AppleIAPError) as exc:
+        await iap.credit_transaction(state.other, signed)
+    assert exc.value.status_code == 403
+    assert state.db.apple_iap_transactions.docs == []
+    first = await iap.credit_transaction(state.user, signed)
+    assert first["credited"] is True and first["credits"] == 100 and first["balance"] == 107.5
+    retry = await iap.credit_transaction(state.user, signed)
+    assert retry["credited"] is False and retry["balance"] == 107.5
+    with pytest.raises(iap.AppleIAPError) as again:
+        await iap.credit_transaction(state.other, signed)
+    assert again.value.status_code == 403
+    assert len(state.db.apple_iap_transactions.docs) == 1
+    assert [d["amount"] for d in state.db.wallet_txns.docs] == [100]
+    assert (await state.db.users.find_one({"id": state.other["id"]}))["wallet_balance"] == 0
