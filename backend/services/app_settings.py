@@ -51,12 +51,27 @@ DEFAULTS = {
     "otp_max_requests": int(os.environ.get("OTP_MAX_REQUESTS", "5") or 5),
     "otp_lock_minutes": int(os.environ.get("OTP_LOCK_MINUTES", "15") or 15),
     "welcome_bonus": float(os.environ.get("WELCOME_BONUS", "50") or 50),
+    "referral_bonus": float(os.environ.get("REFERRAL_BONUS", "50") or 50),
 }
+
+
+def bonus_amount(value, fallback=0.0) -> float:
+    """Clean an admin-set rupee amount: never negative, rounded to paise."""
+    try:
+        amount = float(value)
+    except (TypeError, ValueError):
+        amount = float(fallback)
+    if amount != amount or amount in (float("inf"), float("-inf")):
+        amount = float(fallback)
+    return round(max(0.0, amount), 2)
 
 
 async def get_runtime_settings() -> dict:
     doc = await db.app_settings.find_one({"_id": "runtime"}, {"_id": 0}) or {}
     settings = {**DEFAULTS, **doc}
+    # One cleaned value is used for crediting wallets and for every screen.
+    settings["welcome_bonus"] = bonus_amount(settings.get("welcome_bonus"), DEFAULTS.get("welcome_bonus", 0))
+    settings["referral_bonus"] = bonus_amount(settings.get("referral_bonus"), DEFAULTS.get("referral_bonus", 0))
     settings["otp_mode"] = effective_otp_mode(settings.get("otp_mode"))
     if production_environment() and settings["otp_mode"] == "production":
         settings["otp_provider"] = "msg91"
@@ -82,5 +97,14 @@ def public_settings(settings: dict) -> dict:
         "otp_max_requests": settings["otp_max_requests"],
         "otp_lock_minutes": settings["otp_lock_minutes"],
         "welcome_bonus": settings["welcome_bonus"],
+        "referral_bonus": settings["referral_bonus"],
         "otp_api_key_configured": bool(settings.get("otp_api_key")),
     }
+
+
+async def get_welcome_bonus() -> float:
+    return (await get_runtime_settings())["welcome_bonus"]
+
+
+async def get_referral_bonus() -> float:
+    return (await get_runtime_settings())["referral_bonus"]

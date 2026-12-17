@@ -111,6 +111,7 @@ class RuntimeSettingsUpdate(BaseModel):
     otp_max_requests: Optional[int] = None
     otp_lock_minutes: Optional[int] = None
     welcome_bonus: Optional[float] = None
+    referral_bonus: Optional[float] = None
 
 
 @router.get("/runtime-settings")
@@ -133,6 +134,8 @@ async def update_runtime_settings_admin(body: RuntimeSettingsUpdate, _=Depends(r
             raise HTTPException(400, f"{key} must be between {lo} and {hi}")
     if "welcome_bonus" in patch and not 0 <= float(patch["welcome_bonus"]) <= 100000:
         raise HTTPException(400, "Welcome bonus must be between ₹0 and ₹1,00,000")
+    if "referral_bonus" in patch and not 0 <= float(patch["referral_bonus"]) <= 100000:
+        raise HTTPException(400, "Referral bonus must be between ₹0 and ₹1,00,000")
     # Blank secret fields mean "keep the currently saved value".
     for key in ("otp_api_key",):
         if key in patch and not str(patch[key] or "").strip():

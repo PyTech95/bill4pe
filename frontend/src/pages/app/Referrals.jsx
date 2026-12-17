@@ -6,22 +6,26 @@ import {
 import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
 import api from '@/lib/api';
+import { formatBonus } from '@/lib/bonusSettings';
 import { publicWebUrl } from '@/lib/urls';
 
 export default function Referrals() {
-  const [data, setData] = useState({ code: '', total_referrals: 0, total_earnings: 0, referrals: [], bonus_per_referral: 50 });
+  const [data, setData] = useState({ code: '', total_referrals: 0, total_earnings: 0, referrals: [], bonus_per_referral: null });
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     api.get('/referrals/me').then((r) => setData(r.data)).catch(() => {});
   }, []);
 
+  const bonusText = formatBonus(data.bonus_per_referral);
+  const hasBonus = Number(data.bonus_per_referral) > 0;
+
   const inviteLink = () => publicWebUrl(`/register?ref=${data.code}`);
   const phoneInviteLink = () => publicWebUrl(`/login/phone?ref=${data.code}`);
 
   const message = () =>
     `Hey! I'm using BILL4PE — an AI-powered expense and reimbursement app. ` +
-    `Sign up with my code ${data.code} and we both get ₹${data.bonus_per_referral} wallet credit. ` +
+    (hasBonus ? `Sign up with my code ${data.code} and we both get ${bonusText} wallet credit. ` : `Sign up with my code ${data.code}. `) +
     `${inviteLink()}`;
 
   const copyCode = async () => {
@@ -55,10 +59,12 @@ export default function Referrals() {
     <div className="space-y-6 pb-6">
       <div>
         <div className="text-xs uppercase tracking-[0.25em] text-slate-400 font-semibold">Refer & earn</div>
-        <h1 className="font-display text-2xl font-bold text-navy mt-1">Invite friends, earn ₹{data.bonus_per_referral}</h1>
+        <h1 className="font-display text-2xl font-bold text-navy mt-1">{hasBonus ? `Invite friends, earn ${bonusText}` : 'Invite friends'}</h1>
         <p className="text-sm text-slate-500 mt-1">
-          You get <span className="font-semibold text-navy">₹{data.bonus_per_referral}</span>, your friend gets{' '}
-          <span className="font-semibold text-navy">₹{data.bonus_per_referral}</span> when they sign up.
+          {hasBonus ? (
+            <>You get <span className="font-semibold text-navy">{bonusText}</span>, your friend gets{' '}
+            <span className="font-semibold text-navy">{bonusText}</span> when they sign up.</>
+          ) : bonusText ? 'Share your code with friends who need BILL4PE.' : ''}
         </p>
       </div>
 
@@ -164,7 +170,7 @@ export default function Referrals() {
           {[
             { n: 1, t: 'Share your code', d: 'Send via WhatsApp, message or copy link.' },
             { n: 2, t: 'Friend signs up', d: 'They enter your code on the signup screen.' },
-            { n: 3, t: 'Both get ₹50', d: 'Wallet credited instantly when they join.' },
+            { n: 3, t: hasBonus ? `Both get ${bonusText}` : 'They join BILL4PE', d: hasBonus ? 'Wallet credited instantly when they join.' : 'Your referral is recorded when they join.' },
           ].map((s, i) => (
             <div key={s.n} className="flex items-start gap-3">
               <div className="w-7 h-7 rounded-full bg-brand text-white font-bold text-sm grid place-items-center shrink-0 mt-0.5">
@@ -194,7 +200,7 @@ export default function Referrals() {
                   <div className="text-sm font-semibold text-navy truncate">{r.referee_name}</div>
                   <div className="text-[10px] text-slate-400 font-mono">{r.joined_at?.slice(0, 10)}</div>
                 </div>
-                <div className="font-mono font-bold text-brand text-sm">+ ₹{r.bonus.toFixed(0)}</div>
+                <div className="font-mono font-bold text-brand text-sm">+ {formatBonus(r.bonus)}</div>
               </div>
             ))}
           </div>

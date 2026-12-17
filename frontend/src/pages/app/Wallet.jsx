@@ -7,6 +7,7 @@ import {
 } from '@/components/ui/sheet';
 import { toast } from 'sonner';
 import api from '@/lib/api';
+import { useBonusSettings, formatBonus } from '@/lib/bonusSettings';
 import { useAuth } from '@/lib/auth';
 import { openRazorpay } from '@/lib/razorpay';
 
@@ -19,7 +20,7 @@ export default function Wallet() {
   const [open, setOpen] = useState(false);
   const [amt, setAmt] = useState('');
   const [loading, setLoading] = useState(false);
-  const [welcomeBonus, setWelcomeBonus] = useState(50);
+  const { welcomeBonus } = useBonusSettings();
 
   const isEmployee = user?.role === 'employee';
 
@@ -33,9 +34,6 @@ export default function Wallet() {
   };
   useEffect(() => {
     load();
-    api.get('/auth/public-settings')
-      .then(({ data: s }) => setWelcomeBonus(Math.max(0, Number(s?.welcome_bonus ?? 50))))
-      .catch(() => {});
   }, []);
 
   const recharge = async () => {
@@ -87,7 +85,7 @@ export default function Wallet() {
           <div className="text-[11px] text-white/60 mt-1.5 leading-snug">
             {isEmployee
               ? 'Your bills are billed to the company wallet — your admin handles top-ups. Reach out to them if needed.'
-              : `Prepaid pool for Bill Generation Charges. Wallet payments are approved with your 4-digit Wallet PIN. New users get ₹${welcomeBonus.toLocaleString('en-IN')} welcome credit.`}
+              : `Prepaid pool for Bill Generation Charges. Wallet payments are approved with your 4-digit Wallet PIN.${welcomeBonus > 0 ? ` New users get ${formatBonus(welcomeBonus)} welcome credit.` : ''}`}
           </div>
           {!isEmployee && (
           <Sheet open={open} onOpenChange={setOpen}>

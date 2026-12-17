@@ -2,7 +2,7 @@
 import re
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 
 from core.config import logger
 from core.db import db
@@ -34,12 +34,15 @@ async def _session_result(uid: str, request: Request):
 
 
 @router.get("/auth/public-settings")
-async def public_auth_settings():
+async def public_auth_settings(response: Response):
     """Non-secret values required before login (signup copy and OTP UX)."""
+    # Admin changes must show at once; no browser or proxy may keep an old amount.
+    response.headers["Cache-Control"] = "no-store"
     from services.app_settings import get_runtime_settings
     settings = await get_runtime_settings()
     return {
-        "welcome_bonus": max(0, float(settings.get("welcome_bonus", 50))),
+        "welcome_bonus": settings["welcome_bonus"],
+        "referral_bonus": settings["referral_bonus"],
         "otp_mode": settings.get("otp_mode", "production"),
         "otp_resend_seconds": int(settings.get("otp_resend_seconds", 60)),
     }
@@ -71,8 +74,8 @@ async def register(body: RegisterReq, request: Request):
             "created_at": now_iso(),
         })
 
-    from services.app_settings import get_runtime_settings
-    welcome_bonus = max(0, float((await get_runtime_settings()).get("welcome_bonus", 50)))
+    from services.app_settings import get_welcome_bonus
+    welcome_bonus = await get_welcome_bonus()
     doc = {
         "id": uid,
         "email": body.email.lower(),
@@ -216,8 +219,8 @@ async def otp_verify(body: OtpVerifyReq, request: Request):
         if await db.users.find_one({"email": email}):
             raise HTTPException(400, "Email already registered")
         uid = str(uuid.uuid4())
-        from services.app_settings import get_runtime_settings
-        welcome_bonus = max(0, float((await get_runtime_settings()).get("welcome_bonus", 50)))
+        from services.app_settings import get_welcome_bonus
+        welcome_bonus = await get_welcome_bonus()
         user_doc = {
             "id": uid,
             "email": email,
