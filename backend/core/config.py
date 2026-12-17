@@ -11,13 +11,30 @@ GEMINI_API_KEY is used for:
 
 No OpenAI API key is required.
 """
-from dotenv import load_dotenv
+from dotenv import dotenv_values, load_dotenv
 from pathlib import Path
 import os
 import logging
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
-load_dotenv(ROOT_DIR / ".env")
+
+
+def load_env_file(path):
+    """Load backend/.env without overriding real process settings.
+
+    A non-empty value already in the process environment still wins. An
+    EMPTY inherited value does not: PM2 keeps every variable it ever captured
+    with ``--update-env``, so a stale ``KEY=`` would otherwise silently hide
+    the value an operator just wrote to .env (e.g. the Apple sandbox
+    allowlist).
+    """
+    load_dotenv(path)
+    for key, value in dotenv_values(path).items():
+        if value and os.environ.get(key, "") == "":
+            os.environ[key] = value
+
+
+load_env_file(ROOT_DIR / ".env")
 
 MONGO_URL = os.environ["MONGO_URL"]
 DB_NAME = os.environ["DB_NAME"]
