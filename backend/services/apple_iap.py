@@ -205,6 +205,7 @@ async def _verified(signed_data, method, allowed_environments):
             decoded = await asyncio.to_thread(getattr(verifier, method), signed_data)
             return decoded, environment
         except VerificationException as exc:
+            logger.warning("APPLE_IAP_DEBUG environment=%s status=%s", environment, exc.status)
             transient = transient or exc.status == VerificationStatus.RETRYABLE_VERIFICATION_FAILURE
         except Exception:
             # Unexpected certificate/network/library failures must never grant
