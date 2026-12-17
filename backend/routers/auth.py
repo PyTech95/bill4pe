@@ -142,7 +142,7 @@ async def update_profile(body: ProfileUpdate, user=Depends(get_current_user)):
 async def change_password(body: PasswordChange, user=Depends(get_current_user)):
     full = await db.users.find_one({"id": user["id"]})
     if not full or not check_pw(body.current_password, full["password"]):
-        raise HTTPException(401, "Current password is incorrect")
+        raise HTTPException(403, "Current password is incorrect")
     if len(body.new_password) < 6:
         raise HTTPException(400, "New password must be at least 6 characters")
     await db.users.update_one(

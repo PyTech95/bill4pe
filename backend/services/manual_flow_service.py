@@ -518,7 +518,14 @@ async def _verify_wallet_pin(user_id: str, pin: str | None) -> None:
     u = await db.users.find_one({"id": user_id})
     if not u or not u.get("wallet_pin_hash"):
         raise ValueError("Wallet PIN is not set")
-    if not check_pw(pin, u["wallet_pin_hash"]):
+    from services import wallet_pin_guard
+    try:
+        await wallet_pin_guard.reserve_attempt(db, user_id)
+    except wallet_pin_guard.WalletPinLocked as locked:
+        raise ValueError(str(locked)) from None
+    ok = check_pw(pin, u["wallet_pin_hash"])
+    await wallet_pin_guard.record_result(db, user_id, ok)
+    if not ok:
         raise ValueError("Incorrect Wallet PIN")
 
 

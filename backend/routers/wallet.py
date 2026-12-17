@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from core.db import db
 from core.models import WalletRecharge, WalletPinSetup, WalletPinVerify
 from core.security import get_current_user, now_iso, hash_pw, check_pw
+from services import wallet_pin_guard
 
 router = APIRouter(tags=["wallet"])
 
@@ -59,8 +60,16 @@ async def wallet_pin_verify(body: WalletPinVerify, user=Depends(get_current_user
     full = await db.users.find_one({"id": user["id"]})
     if not full or not full.get("wallet_pin_hash"):
         raise HTTPException(400, "Wallet PIN is not set")
-    if not check_pw(pin, full["wallet_pin_hash"]):
-        raise HTTPException(401, "Incorrect Wallet PIN")
+    try:
+        await wallet_pin_guard.reserve_attempt(db, user["id"])
+    except wallet_pin_guard.WalletPinLocked as locked:
+        raise HTTPException(429, str(locked)) from None
+    ok = check_pw(pin, full["wallet_pin_hash"])
+    await wallet_pin_guard.record_result(db, user["id"], ok)
+    if not ok:
+        # 403, not 401: every app treats 401 as "session expired" and signs the
+        # user out, which a mistyped PIN must never do.
+        raise HTTPException(403, "Incorrect Wallet PIN")
     return {"ok": True}
 
 
