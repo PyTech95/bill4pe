@@ -37,7 +37,7 @@ function CheckRow({ label, value, ok, mono }) {
 // uploaded receipt. Nothing here is editable.
 function VerificationCard({ v, billAmount }) {
   if (!v) return null;
-  const statusLabel = { success: 'Successful', failed: 'Failed', pending: 'Pending', unknown: 'Not readable' }[v.payment_status] || v.payment_status || 'Not readable';
+  const statusLabel = { success: 'Successful', failed: 'Failed', pending: 'Pending', unknown: 'Not readable', unverified: 'Not checked' }[v.payment_status] || v.payment_status || 'Not readable';
   const final = v.verification_status;
   return (
     <div className="rounded-xl border overflow-hidden" data-testid="verification-card">
@@ -49,7 +49,7 @@ function VerificationCard({ v, billAmount }) {
         <CheckRow label="Payment Status" value={statusLabel} ok={v.payment_status === 'success' ? true : (v.payment_status === 'unknown' ? null : false)} />
         <CheckRow label="Bill Amount" value={money(billAmount)} mono />
         <CheckRow label="Payment Amount" value={v.extracted_amount != null ? money(v.extracted_amount) : 'Not readable'} ok={v.extracted_amount != null ? true : null} mono />
-        <CheckRow label="Amount Match" value={v.amount_matched ? 'Matched' : 'Mismatch'} ok={v.amount_matched} />
+        <CheckRow label="Amount Match" value={v.amount_matched === true ? 'Matched' : v.amount_matched === false ? 'Mismatch' : 'Not checked'} ok={typeof v.amount_matched === 'boolean' ? v.amount_matched : null} />
         <CheckRow label="Receiver" value={v.payee_name || '—'} />
         <CheckRow label="Receiver UPI" value={v.payee_upi || '—'} mono />
         {v.receiver_matched !== null && v.receiver_matched !== undefined && (
@@ -60,7 +60,7 @@ function VerificationCard({ v, billAmount }) {
         <CheckRow label="Payment App" value={v.payment_provider || '—'} />
         <CheckRow label="Date" value={v.transaction_date || '—'} mono />
         <CheckRow label="Time" value={v.transaction_time || '—'} mono />
-        <CheckRow label="Duplicate Check" value={v.duplicate_check === 'duplicate' ? 'Already used' : 'New Transaction'} ok={v.duplicate_check !== 'duplicate'} />
+        <CheckRow label="Duplicate Check" value={v.duplicate_check === 'duplicate' ? 'Already used' : v.duplicate_check === 'new' ? 'New Transaction' : 'Not checked'} ok={v.duplicate_check === 'duplicate' ? false : v.duplicate_check === 'new' ? true : null} />
       </div>
       {(v.failure_reasons || []).length > 0 && final !== 'verified' && (
         <ul className="px-4 pb-3 space-y-1" data-testid="verification-failures">
@@ -230,7 +230,9 @@ export default function PayNow() {
       fd.append('use_ai', useAi ? 'true' : 'false');
       const { data } = await api.post(`/manual-pay/${txn.transaction_id}/proof`, fd, { headers: { 'Content-Type': 'multipart/form-data' } });
       setTxn(data);
-      if (data?.processing_method === 'manual_review' || data?.merchant_verification_status === 'review_required') toast.info('Receipt submitted for manual review without AI processing.');
+      if (data?.processing_method === 'manual_review' || data?.merchant_verification_status === 'review_required') {
+        toast.info(data?.verification?.failure_reasons?.[0] || 'Receipt saved for manual review. You do not need to pay the merchant again.');
+      }
       else if (data?.verification?.verification_status === 'verified') toast.success('Receipt checks passed');
       else toast.error('Receipt checks need attention — see the details below');
     } catch (e) {
@@ -468,7 +470,7 @@ export default function PayNow() {
           {txn.verification && <VerificationCard v={txn.verification} billAmount={txn.merchant_amount} />}
           {manualReviewPending ? (
             <div className="rounded-xl border p-4 space-y-3 bg-amber-50" data-testid="manual-review-pending">
-              <p className="text-sm text-amber-900">Your receipt is awaiting manual review. This submission is being reviewed without AI. Bill generation becomes available after review; you do not need to make the merchant payment again.</p>
+              <p className="text-sm text-amber-900">Your receipt is saved and awaiting manual review{txn?.processing_method === 'manual_review' ? ' (AI checks did not run for this receipt)' : ''}. Bill generation becomes available after review; you do not need to make the merchant payment again.</p>
               <Button variant="outline" className="w-full" disabled={busy} onClick={() => refresh(txn.transaction_id)}>Check review status</Button>
             </div>
           ) : !verified ? (
